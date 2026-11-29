@@ -57,7 +57,7 @@ export const SLIDE_WIDTH = 1600
 export const DAY_SCALE_MAX = 62
 export const dayScale = (p: Periode) => toDay(p.fin) - toDay(p.debut) + 1 <= DAY_SCALE_MAX
 const LEFT = 200
-const FONT = 15, META = 13, LINE = 16, BAND_H = 26, TRACK_GAP = 4, HALF = 12, GAP = 7, PAD = 6, LANE_GAP = 6
+const FONT = 15, META = 13, LINE = 16, BAND_H = 26, TRACK_GAP = 10, HALF = 12, GAP = 7, PAD = 6, LANE_GAP = 6
 const TITLE_MAX = 150, MERGE_DAYS = 3, DAY_MS = 864e5
 const MONTH_NAMES = ['JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE']
 type Side = 'below' | 'above'

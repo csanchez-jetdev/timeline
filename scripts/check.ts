@@ -180,7 +180,7 @@ for (const style of ['frise', 'gantt'] as const) {
     return s.t === 'rect' ? s.y : s.t === 'poly' ? s.points[0]![1] : NaN
   }
   assert.ok(top(1) === top(0) && top(2) === top(0), `${style} : les phases qui se suivent restent sur la première piste`)
-  assert.equal(top(3), top(0) + 30, `${style} : la phase en parallèle passe sur la piste suivante`)
+  assert.equal(top(3), top(0) + 36, `${style} : la phase en parallèle passe sur la piste suivante`)
   assert.equal(top(4), top(3), `${style} : le relais du même jour reste sur sa piste`)
   for (const p of l.scene) {
     if (p.t !== 'poly' || p.ref?.kind !== 'jalon' || p.ref.projet !== 0) continue
@@ -189,7 +189,7 @@ for (const style of ['frise', 'gantt'] as const) {
   }
   const sans = layout(EXEMPLE, { measure, style })
   const h = (r: { top: number, bottom: number }) => r.bottom - r.top
-  assert.deepEqual(l.rows.map(h), sans.rows.map((r, i) => h(r) + (i ? 0 : 30)), `${style} : seule la ligne du projet grandit, d'une piste`)
+  assert.deepEqual(l.rows.map(h), sans.rows.map((r, i) => h(r) + (i ? 0 : 36)), `${style} : seule la ligne du projet grandit, d'une piste`)
 }
 console.log('mise en page : ok')
 
