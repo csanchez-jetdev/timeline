@@ -31,6 +31,7 @@ Sans compte, sans installation, et sans serveur qui voie vos données.
 
 - **Édition sur le rendu.** Un double-clic sur la ligne d'un projet pose un jalon à cette date. Un glisser sur une ligne vide dessine une phase. On tire un jalon, une phase ou ses bords pour changer les dates.
 - **Des libellés qui ne se chevauchent pas.** Les titres des jalons se rangent d'eux-mêmes en couloirs, au-dessus et au-dessous de la bande.
+- **Des phases en parallèle.** Deux phases qui se chevauchent s'affichent l'une sous l'autre, dans la ligne du même projet.
 - **Trois exports.** Une image PNG en haute définition, un PowerPoint aux formes natives modifiables (le détail des jalons part dans les notes de la slide), et le même fichier à importer dans Google Slides.
 - **Huit styles**, du Tableau au Gantt et à la Roadmap, choisis sur des aperçus de votre propre timeline. Le fond est libre, la couleur et la forme de chaque type de jalon aussi, et les types se renomment (« Décision » devient « COPIL »).
 - **Une échelle qui s'adapte.** Au mois, ou au jour quand la période dure 62 jours ou moins, avec les week-ends masquables.

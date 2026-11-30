@@ -14,6 +14,13 @@ export interface Version {
 
 export const NOUVEAUTES: Version[] = [
   {
+    version: '0.3.0',
+    date: '2026-11-29',
+    nouveau: [
+      'Des phases en parallèle : deux phases qui se chevauchent dans un projet s\'affichent l\'une sous l\'autre, au lieu de se recouvrir. Glissez sur une partie vide de la ligne pour en dessiner une.',
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-11-27',
     nouveau: [

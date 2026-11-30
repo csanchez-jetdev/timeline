@@ -72,7 +72,13 @@ console.log('modèle : ok')
 const measure = (text: string, weight: number, size: number) => text.length * size * (weight >= 600 ? 0.56 : 0.5)
 // Les congés sur fond sombre : les numéros des jours aussi doivent se lire.
 const congesSombre: Timeline = { ...EXEMPLES.find(e => e.slug === 'conges-equipe')!.timeline, fond: '#1f2d5c' }
-const cas: [string, Timeline][] = [...EXEMPLES.map((e): [string, Timeline] => [e.slug, e.timeline]), ['complet', complet], ['conges-sombre', congesSombre]]
+// Deux phases en parallèle des développements du portail : la seconde prend le relais le jour où la première finit.
+const paralleles = clone(EXEMPLE)
+paralleles.projets[0]!.phases.push(
+  { nom: 'Accompagnement', debut: '2026-11-02', fin: '2027-01-29', couleur: 'violet' },
+  { nom: 'Formation', debut: '2027-01-29', fin: '2027-03-31', couleur: 'vert' },
+)
+const cas: [string, Timeline][] = [...EXEMPLES.map((e): [string, Timeline] => [e.slug, e.timeline]), ['complet', complet], ['conges-sombre', congesSombre], ['paralleles', paralleles]]
 for (const [name, t] of cas) for (const style of STYLES) {
   for (const width of [SLIDE_WIDTH, SLIDE_WIDTH * 2]) {
     const l = layout(t, { measure, style, width, today: TODAY })
@@ -164,6 +170,26 @@ for (const [name, t] of cas) for (const style of STYLES) {
   delete t.projets[0]!.jalons[0]!.titre
   const traits = (dates: boolean) => layout({ ...t, affichage: { dates } }, { measure }).scene.filter(p => p.t === 'line' && p.width === 1.3).length
   assert.equal(traits(true) - traits(false), 1)
+}
+// Les phases en parallèle : celles qui se chevauchent s'empilent sous la première piste, un relais le
+// jour même reste sur sa piste, les jalons gardent l'axe de la première piste.
+for (const style of ['frise', 'gantt'] as const) {
+  const l = layout(paralleles, { measure, style })
+  const top = (index: number) => {
+    const s = l.scene.find(q => (q.t === 'poly' || q.t === 'rect') && sameRef(q.ref, { projet: 0, kind: 'phase', index }))!
+    return s.t === 'rect' ? s.y : s.t === 'poly' ? s.points[0]![1] : NaN
+  }
+  assert.ok(top(1) === top(0) && top(2) === top(0), `${style} : les phases qui se suivent restent sur la première piste`)
+  assert.equal(top(3), top(0) + 36, `${style} : la phase en parallèle passe sur la piste suivante`)
+  assert.equal(top(4), top(3), `${style} : le relais du même jour reste sur sa piste`)
+  for (const p of l.scene) {
+    if (p.t !== 'poly' || p.ref?.kind !== 'jalon' || p.ref.projet !== 0) continue
+    const ys = p.points.map(q => q[1])
+    assert.equal((Math.min(...ys) + Math.max(...ys)) / 2, top(0) + 13, `${style} : un jalon hors de la première piste`)
+  }
+  const sans = layout(EXEMPLE, { measure, style })
+  const h = (r: { top: number, bottom: number }) => r.bottom - r.top
+  assert.deepEqual(l.rows.map(h), sans.rows.map((r, i) => h(r) + (i ? 0 : 36)), `${style} : seule la ligne du projet grandit, d'une piste`)
 }
 console.log('mise en page : ok')
 

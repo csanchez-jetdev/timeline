@@ -2,8 +2,9 @@
  * La mise en page d'une timeline, en fonction pure : elle renvoie une scène de
  * primitives que lisent le SVG de l'éditeur, l'export PNG et l'export PPTX.
  *
- * Échelle par mois ou par jour, flèches de phase, jalons, libellés placés en
- * couloirs de part et d'autre de la bande sans se chevaucher.
+ * Échelle par mois ou par jour, flèches de phase (sur des pistes empilées quand
+ * des phases se chevauchent), jalons, libellés placés en couloirs de part et
+ * d'autre de la bande sans se chevaucher.
  */
 import { contrast, markStyle, onBackground, type Palette, STYLE_DEFS } from './styles.ts'
 import { AFFICHAGE, bounds, type Couleur, ddmm, endOfMonth, type Forme, fromDay, type Jalon, type Periode, type Projet, type Style, type Timeline, toDay, type TypeJalon, typeLabel, TYPES } from './timeline.ts'
@@ -56,7 +57,7 @@ export const SLIDE_WIDTH = 1600
 export const DAY_SCALE_MAX = 62
 export const dayScale = (p: Periode) => toDay(p.fin) - toDay(p.debut) + 1 <= DAY_SCALE_MAX
 const LEFT = 200
-const FONT = 15, META = 13, LINE = 16, BAND_H = 26, HALF = 12, GAP = 7, PAD = 6, LANE_GAP = 6
+const FONT = 15, META = 13, LINE = 16, BAND_H = 26, TRACK_GAP = 10, HALF = 12, GAP = 7, PAD = 6, LANE_GAP = 6
 const TITLE_MAX = 150, MERGE_DAYS = 3, DAY_MS = 864e5
 const MONTH_NAMES = ['JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE']
 type Side = 'below' | 'above'
@@ -90,6 +91,23 @@ export function markPrim(forme: Forme, cx: number, cy: number, half: number, fil
   // Les pointes aiguës allongent le trait en onglet : trait plus fin pour elles.
   const strokeWidth = forme === 'losange' || forme === 'carre' ? (big ? 4 : 3) : (big ? 2.5 : 2)
   return { t: 'poly', points: SHAPES[forme].map(([x, y]) => [cx + x * half, cy + y * half]), fill, stroke, strokeWidth, ref }
+}
+
+/**
+ * La piste de chaque phase d'un projet : dans l'ordre du fichier, chacune prend la première piste
+ * où elle ne chevauche aucune phase déjà placée. Une phase ajoutée ne déplace donc jamais les
+ * autres. Une phase qui commence le jour où une autre finit la suit sur sa piste (passage de
+ * relais) ; une phase sans fin occupe la sienne jusqu'au bout.
+ */
+function phaseTracks(phases: Projet['phases']): number[] {
+  const end = (f: { fin?: string }) => f.fin ?? '9999-12-31'
+  const out: number[] = []
+  phases.forEach((f, i) => {
+    let k = 0
+    while (phases.slice(0, i).some((g, j) => out[j] === k && f.debut < end(g) && g.debut < end(f))) k++
+    out[i] = k
+  })
+  return out
 }
 
 /** Une primitive descendue de dy pixels. */
@@ -343,8 +361,11 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
     const groups = labelGroups(p.jalons).filter(g => g.lines.length)
     const { spots, offset, extent } = placeLabels(groups, warnings, name)
     const labelH = projectLabel(p, pi, top)
+    // Les jalons restent sur l'axe de la première piste ; les phases en parallèle s'empilent dessous.
+    const tracks = phaseTracks(p.phases)
+    const trackCount = Math.max(1, ...tracks.map(k => k + 1))
     const bandTop = top + 8 + extent.above
-    const bandBottom = bandTop + BAND_H, cy = bandTop + BAND_H / 2
+    const bandBottom = bandTop + trackCount * BAND_H + (trackCount - 1) * TRACK_GAP, cy = bandTop + BAND_H / 2
     const diamonds = p.jalons.map(j => x(j.date))
     const ground = rowGround(pi)
 
@@ -352,28 +373,31 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
     const phaseRanges = p.phases.map((f): [number, number] => [x(f.debut, 0), f.fin ? x(f.fin, 1) : X1])
     p.phases.forEach((f, fi) => {
       const [xs, xe] = phaseRanges[fi]!
+      const k = tracks[fi]!
+      const y1 = bandTop + k * (BAND_H + TRACK_GAP), y2 = y1 + BAND_H, ym = y1 + BAND_H / 2
       const color = c.phases[f.couleur]
       const tip = Math.min(14, (xe - xs) / 3)
       const ref: ItemRef = { projet: pi, kind: 'phase', index: fi }
       let start = xs
       if (def.phase === 'barre' || def.phase === 'bloc') {
         const rx = def.phase === 'barre' ? Math.min(BAND_H / 2, (xe - xs) / 2) : 0
-        bars.push({ t: 'rect', x: xs, y: bandTop, w: xe - xs, h: BAND_H, rx, fill: color, ref })
+        bars.push({ t: 'rect', x: xs, y: y1, w: xe - xs, h: BAND_H, rx, fill: color, ref })
         start = xs + 4
       }
       else {
         // Le chevron ajoute une encoche au début : le nom commence après elle.
-        const notch: [number, number][] = def.phase === 'chevron' ? [[xs + tip, cy]] : []
-        bars.push({ t: 'poly', points: [[xs, bandTop], [xe - tip, bandTop], [xe, cy], [xe - tip, bandBottom], [xs, bandBottom], ...notch], fill: color, ref })
+        const notch: [number, number][] = def.phase === 'chevron' ? [[xs + tip, ym]] : []
+        bars.push({ t: 'poly', points: [[xs, y1], [xe - tip, y1], [xe, ym], [xe - tip, y2], [xs, y2], ...notch], fill: color, ref })
         start = xs + (notch.length ? tip : 0)
       }
-      const spot = phaseText(start, xe, f.nom, diamonds, phaseRanges)
+      // Seule la première piste porte les jalons ; un nom ne déborde que sur sa propre piste.
+      const spot = phaseText(start, xe, f.nom, k ? [] : diamonds, phaseRanges.filter((_, i) => tracks[i] === k))
       if (!spot) {
         warnings.push(`${name} : pas de place pour le nom de phase « ${f.nom} »`)
         return
       }
       const fill = !spot.outside ? onColor(f.couleur) : contrast(color, ground) >= 3 ? color : c.ink
-      texts.push(text(spot.at, cy + spot.size * 0.36, f.nom, { size: spot.size, weight: 700, color: fill, family: fonts.display, halo: spot.outside ? ground : undefined, ref }))
+      texts.push(text(spot.at, ym + spot.size * 0.36, f.nom, { size: spot.size, weight: 700, color: fill, family: fonts.display, halo: spot.outside ? ground : undefined, ref }))
     })
 
     p.jalons.forEach((j, ji) => marks.push(mark(x(j.date), cy, HALF, j.type, { projet: pi, kind: 'jalon', index: ji })))
