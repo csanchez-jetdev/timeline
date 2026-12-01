@@ -1,0 +1,9 @@
+# Seules les sources du site partent dans le contexte de build.
+*
+!app
+!public
+!nuxt.config.ts
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json

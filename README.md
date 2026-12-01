@@ -19,7 +19,7 @@ Sans compte, sans installation, et sans serveur qui voie vos données.
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 
-[**Ouvrir l'application**](https://timeline.c-sanchez.fr) · [Voir les exemples](https://timeline.c-sanchez.fr/#exemples) · [Lancer en local](#lancer-en-local)
+[**Ouvrir l'application**](https://timeline.c-sanchez.fr) · [Voir les exemples](https://timeline.c-sanchez.fr/#exemples) · [Lancer en local](#lancer-en-local) · [Héberger avec Docker](#héberger-votre-instance)
 
 <br>
 
@@ -180,9 +180,30 @@ pnpm dev          # http://localhost:3000
 
 ### Héberger votre instance
 
-Le contenu de `.output/public` se sert depuis n'importe quel hébergement statique.
+Avec Docker, l'image publiée sert le site sur le port 8080 :
 
-La mesure d'audience ([Rybbit](https://rybbit.com), sans cookie) reste désactivée tant qu'aucun identifiant de site n'est fourni au moment du `pnpm generate` (variables `NUXT_PUBLIC_RYBBIT_SITE_ID` et, pour une instance auto-hébergée, `NUXT_PUBLIC_RYBBIT_HOST`). Elle remonte le chemin de la page, des événements d'usage (l'action, des comptes de projets et de jalons, le style, le format d'export) et les erreurs JavaScript imprévues, jamais le contenu d'une timeline ni le fragment qui la porte.
+```sh
+docker run -d -p 8080:8080 ghcr.io/csanchez-jetdev/timeline
+```
+
+Avec Docker Compose, depuis le dépôt cloné ou avec le seul fichier [`compose.yaml`](compose.yaml) :
+
+```sh
+docker compose up -d            # récupère l'image publiée
+docker compose up -d --build    # construit l'image depuis les sources
+```
+
+L'image construit le site avec `pnpm generate`, puis le sert avec [Caddy](https://caddyserver.com) sous un utilisateur non privilégié. Elle ne garde aucune donnée : les timelines restent dans le navigateur, sans volume à monter. Pour le HTTPS, placez-la derrière votre reverse proxy. Les étiquettes suivent les versions (`0.3.0`, `0.3`) et `latest` désigne la dernière.
+
+Sans Docker, le contenu de `.output/public` se sert depuis n'importe quel hébergement statique.
+
+La mesure d'audience ([Rybbit](https://rybbit.com), sans cookie) reste désactivée tant qu'aucun identifiant de site n'est fourni au moment du `pnpm generate` (variables `NUXT_PUBLIC_RYBBIT_SITE_ID` et, pour une instance auto-hébergée, `NUXT_PUBLIC_RYBBIT_HOST`). L'image publiée n'en contient pas ; pour l'activer, construisez la vôtre en passant ces variables en arguments de build :
+
+```sh
+docker build --build-arg NUXT_PUBLIC_RYBBIT_SITE_ID=<identifiant> -t timeline .
+```
+
+La mesure remonte le chemin de la page, des événements d'usage (l'action, des comptes de projets et de jalons, le style, le format d'export) et les erreurs JavaScript imprévues, jamais le contenu d'une timeline ni le fragment qui la porte.
 
 ## Publier une version
 
@@ -196,6 +217,8 @@ La mesure d'audience ([Rybbit](https://rybbit.com), sans cookie) reste désactiv
    ```
 
 Les personnes qui suivent le dépôt sont prévenues de chaque release, et GitHub publie leur flux Atom (`/releases.atom`).
+
+Le tag déclenche aussi le workflow `.github/workflows/image.yml`, qui publie l'image Docker sur `ghcr.io` pour amd64 et arm64. À sa première publication, le paquet est privé : passez-le une fois en public dans ses réglages (*Package settings*, *Change visibility*), sans quoi `docker pull` demande une authentification.
 
 ## Licence
 
