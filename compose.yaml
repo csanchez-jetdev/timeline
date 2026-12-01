@@ -1,0 +1,7 @@
+services:
+  timeline:
+    image: ghcr.io/csanchez-jetdev/timeline:latest
+    build: .
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
