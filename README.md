@@ -218,6 +218,8 @@ La mesure remonte le chemin de la page, des événements d'usage (l'action, des 
 
 Les personnes qui suivent le dépôt sont prévenues de chaque release, et GitHub publie leur flux Atom (`/releases.atom`).
 
+Le tag déclenche aussi le workflow `.github/workflows/image.yml`, qui publie l'image Docker sur `ghcr.io` pour amd64 et arm64. À sa première publication, le paquet est privé : passez-le une fois en public dans ses réglages (*Package settings*, *Change visibility*), sans quoi `docker pull` demande une authentification.
+
 ## Licence
 
 [GNU AGPL v3.0](LICENSE) (`AGPL-3.0-only`).
