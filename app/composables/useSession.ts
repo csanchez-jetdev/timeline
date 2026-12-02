@@ -1,3 +1,4 @@
+import type { ItemRef } from '~/utils/layout'
 import type { GuestSession, Owner, Person, Right, Saved, ToRelay } from '~/utils/session'
 import type { Link } from '~/utils/share'
 import { track, trackError } from '~/utils/track'
@@ -61,6 +62,15 @@ const ends = ref(0)
 const ended = ref('')
 /** L'invité a reçu la timeline : il peut en garder une copie. */
 const copyable = ref(false)
+/** Par participant, son pointeur sur la page (coordonnées de la page) et sa sélection. */
+interface Cursor { p: [number, number] | null, s: ItemRef | null }
+const cursors = ref<Record<string, Cursor>>({})
+/** Les autres participants qui montrent quelque chose. Nom et couleur viennent de la liste du propriétaire, jamais du curseur. */
+const others = computed(() => people.value.flatMap((p) => {
+  const c = cursors.value[p.id]
+  return c && (c.p || c.s) ? [{ ...c, id: p.id, name: p.name, color: color(p.color) }] : []
+}))
+const mine: Cursor = { p: null, s: null }
 
 let url = ''
 let ws: WebSocket | null = null
@@ -74,6 +84,7 @@ let retry: ReturnType<typeof setTimeout> | undefined
 let since = 0
 let most = 0
 let lostAt = 0
+let sending: ReturnType<typeof setTimeout> | undefined
 
 const tl = useTimeline()
 const modules = () => Promise.all([import('yjs'), import('~/utils/collab'), import('~/utils/session')])
@@ -117,6 +128,7 @@ function begin(r: 'owner' | 'guest') {
   gen++
   role.value = r
   people.value = []
+  cursors.value = {}
   right.value = null
   since = Date.now()
   most = lostAt = 0
@@ -125,6 +137,24 @@ function begin(r: 'owner' | 'guest') {
 function roster(p: Person[]) {
   people.value = p
   most = Math.max(most, p.length)
+  // Qui arrive voit tout de suite où l'on est.
+  share()
+}
+
+/** Son pointeur et sa sélection, chiffrés pour les autres ; une quinzaine d'envois par seconde au plus. */
+function share() {
+  sending ??= setTimeout(() => {
+    sending = undefined
+    if (status.value === 'active') (owner ?? guest)?.cursor({ ...mine })
+  }, 60)
+}
+const KINDS = ['projet', 'phase', 'jalon']
+const index = (v: unknown) => Number.isInteger(v) && (v as number) >= 0
+/** Un curseur reçu : un participant admis l'a chiffré, mais son contenu reste à vérifier. */
+function cursorFrom(from: string, d: any) {
+  const p = Array.isArray(d?.p) && d.p.length === 2 && d.p.every(Number.isFinite) ? [d.p[0], d.p[1]] as [number, number] : null
+  const s = d?.s && KINDS.includes(d.s.kind) && index(d.s.projet) && index(d.s.index) ? { kind: d.s.kind, projet: d.s.projet, index: d.s.index } : null
+  cursors.value = { ...cursors.value, [from]: { p, s } }
 }
 
 /** Une connexion au relais. `first` : le message d'entrée ; `lost` : coupée sans que le relais l'ait fermée. */
@@ -178,6 +208,7 @@ async function startOwner(name: string, saved?: Saved) {
         save()
       },
       arrival: (p) => { tl.notice.value = { tone: 'info', text: `${p.name} a rejoint la session.` } },
+      cursor: cursorFrom,
     },
   })
   if (g !== gen) return
@@ -236,6 +267,7 @@ async function joinAs(link: Link, name: string) {
       refused: () => finish('refusee'),
       away: () => setStatus('absent'),
       back: () => setStatus('active'),
+      cursor: cursorFrom,
     },
   })
   if (g !== gen) return
@@ -264,6 +296,9 @@ function finish(reason: string) {
   gen++
   clearTimeout(timer)
   clearTimeout(retry)
+  clearTimeout(sending)
+  sending = undefined
+  cursors.value = {}
   owner?.stop()
   guest?.leave()
   const socket = ws
@@ -292,6 +327,10 @@ export function useSession() {
   if (!listening && import.meta.client) {
     listening = true
     addEventListener('pagehide', mark)
+    watch(tl.selection, (s) => {
+      mine.s = s
+      if (role.value) share()
+    })
   }
 
   /** Le propriétaire démarre la session sur la timeline ouverte. */
@@ -351,12 +390,18 @@ export function useSession() {
 
   return {
     available: !!url, role, status, view, people, right, host, links, ends, ended, copyable,
-    color, de, defaultName, start, resume, invite, rejoin, join, renew,
+    others, color, de, defaultName, start, resume, invite, rejoin, join, renew,
     open: () => { view.value = role.value ? 'session' : 'demarrer' },
     exclude: (id: string) => owner?.exclude(id),
     /** « Arrêter le partage » ou « Quitter la session ». */
     stop: () => finish(role.value === 'owner' ? 'arret' : 'quitte'),
     /** L'éditeur se ferme. */
     leave: () => finish('sortie'),
+    /** Le pointeur sur la page, en coordonnées de la page ; null, il l'a quittée. */
+    pointer(at: { x: number, y: number } | null) {
+      if (!role.value) return
+      mine.p = at && [Math.round(at.x), Math.round(at.y)]
+      share()
+    },
   }
 }

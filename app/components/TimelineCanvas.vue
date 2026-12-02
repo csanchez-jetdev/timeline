@@ -22,6 +22,7 @@ const props = defineProps<{ inset: { top: number, right: number, bottom: number,
 const emit = defineEmits<{ settings: [] }>()
 const tl = useTimeline()
 const { doc, selection, zoom, frozenPeriod } = tl
+const session = useSession()
 
 const scroller = ref<HTMLElement>()
 const content = ref<HTMLElement>()
@@ -35,6 +36,22 @@ const l = computed(() => {
   return layout(doc.value, { measure: tl.measure, period: tl.period(), today: tl.today, addRow: true })
 })
 const html = computed(() => svgInner(l.value, { interactive: true, selected: selection.value }))
+
+// --- Les autres participants d'une session : leur pointeur, et le contour de leur sélection ---
+
+const pointers = computed(() => session.others.value.filter(o => o.p))
+// Le contour se mesure sur le dessin (getBBox, en coordonnées de la page) : après chaque rendu.
+const outlines = ref<{ id: string, color: string, x: number, y: number, w: number, h: number }[]>([])
+watch([html, session.others], () => {
+  outlines.value = session.others.value.flatMap((o) => {
+    const els = o.s ? [...svg.value?.querySelectorAll<SVGGraphicsElement>(`[data-kind="${o.s.kind}"][data-projet="${o.s.projet}"][data-index="${o.s.index}"]`) ?? []] : []
+    if (!els.length) return []
+    const b = els.map(e => e.getBBox())
+    const x = Math.min(...b.map(r => r.x))
+    const y = Math.min(...b.map(r => r.y))
+    return [{ id: o.id, color: o.color, x, y, w: Math.max(...b.map(r => r.x + r.width)) - x, h: Math.max(...b.map(r => r.y + r.height)) - y }]
+  })
+}, { flush: 'post' })
 
 // --- Zoom et cadrage ---
 
@@ -269,6 +286,7 @@ function hover(e: PointerEvent) {
 }
 
 function move(e: PointerEvent) {
+  session.pointer(point(e))
   pressEnd(e)
   if (!drag) return hover(e)
   const p = point(e)
@@ -447,6 +465,7 @@ function menuFromKeys() {
         @pointermove="move"
         @pointerup="up"
         @pointercancel="up"
+        @pointerleave="session.pointer(null)"
         @dblclick="dblOn(targetAt($event))"
         @contextmenu="context($event, targetAt($event))"
         v-html="html"
@@ -469,6 +488,24 @@ function menuFromKeys() {
       >
         <Plus :size="16" aria-hidden="true" /> Ajouter un projet
       </button>
+      <!-- Les autres participants, hors de la scène : ils ne sortent dans aucun export. -->
+      <div
+        v-for="o in outlines"
+        :key="`s-${o.id}`"
+        class="pointer-events-none absolute rounded-md border-2"
+        :style="{ left: `${pad.x + o.x * zoom - 4}px`, top: `${pad.y + o.y * zoom - 4}px`, width: `${o.w * zoom + 8}px`, height: `${o.h * zoom + 8}px`, borderColor: o.color }"
+        aria-hidden="true"
+      />
+      <div
+        v-for="c in pointers"
+        :key="`p-${c.id}`"
+        class="pointer-events-none absolute z-10 flex items-start transition-[left,top] duration-75 ease-linear"
+        :style="{ left: `${pad.x + c.p![0] * zoom}px`, top: `${pad.y + c.p![1] * zoom}px`, color: c.color }"
+        aria-hidden="true"
+      >
+        <svg width="14" height="18" viewBox="0 0 14 18" class="-mt-px -ml-px drop-shadow-sm"><path d="M1 1v14l4-4 3 6 2.5-1-3-6H13z" fill="currentColor" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" /></svg>
+        <span class="mt-3.5 -ml-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-white" :style="{ background: c.color }">{{ c.name }}</span>
+      </div>
     </div>
     <!-- La colonne des projets, le même dessin cadré sur ses premiers pixels : elle reste en place
          quand la page défile vers la gauche, depuis le bord du canevas, sous le rail. -->
