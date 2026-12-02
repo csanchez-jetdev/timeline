@@ -1,3 +1,4 @@
+import type { Bridge } from '~/utils/collab'
 import { layout, type Measure, type ItemRef as Sel } from '~/utils/layout'
 import { decodeTimeline, HASH_PREFIX, JSON_PREFIX } from '~/utils/share'
 import { svgInner } from '~/utils/svg'
@@ -46,10 +47,21 @@ const past: string[] = []
 const future: string[] = []
 const canUndo = ref(false)
 const canRedo = ref(false)
-const syncHistory = () => { canUndo.value = past.length > 0; canRedo.value = future.length > 0 }
+// Pendant une session à plusieurs, le document partagé porte l'historique (voir `attach`).
+let bridge: Bridge | null = null
+const syncHistory = () => {
+  canUndo.value = bridge ? bridge.undo.canUndo() : past.length > 0
+  canRedo.value = bridge ? bridge.undo.canRedo() : future.length > 0
+}
 
 /** À appeler une fois avant chaque modification ou chaque geste : c'est l'état que rendra Annuler. */
 function snapshot() {
+  if (bridge) {
+    // Ce qui précède part d'abord : il reste dans l'étape d'avant.
+    bridge.push(toRaw(doc.value))
+    bridge.undo.stopCapturing()
+    return
+  }
   past.push(JSON.stringify(doc.value))
   if (past.length > HISTORY) past.shift()
   future.length = 0
@@ -75,6 +87,12 @@ function replace(t: Timeline) {
   replaced.value++
 }
 function travel(from: string[], to: string[]) {
+  if (bridge) {
+    bridge.push(toRaw(doc.value))
+    // La timeline suit à la réception (`received`), comme pour une modification d'un autre.
+    if (from === past ? bridge.undo.undo() : bridge.undo.redo()) track(from === past ? 'annuler' : 'retablir')
+    return
+  }
   const s = from.pop()
   if (!s) return
   track(from === past ? 'annuler' : 'retablir')
@@ -85,6 +103,74 @@ function travel(from: string[], to: string[]) {
 }
 const undo = () => travel(past, future)
 const redo = () => travel(future, past)
+
+/**
+ * Branche la timeline ouverte sur le document d'une session à plusieurs, ou la
+ * débranche (null). Un document vide reçoit la timeline (le propriétaire) ; sinon,
+ * la timeline reçoit le document (un invité). L'historique d'avant ne s'annule plus :
+ * Annuler ne défait que les modifications faites ici pendant la session.
+ */
+function attach(b: Bridge | null) {
+  bridge?.destroy()
+  bridge = b
+  past.length = future.length = 0
+  if (b) {
+    // Pas de `push` avant le premier `pull` : un pont neuf prendrait toute la timeline ouverte pour un ajout.
+    if (b.empty()) b.push(toRaw(doc.value))
+    else {
+      if (!b.pull(doc.value)) notice.value = { tone: 'error', text: INVALID }
+      selection.value = null
+    }
+    b.undo.clear()
+    b.undo.on('stack-item-added', syncHistory)
+    b.undo.on('stack-item-popped', syncHistory)
+    b.undo.on('stack-cleared', syncHistory)
+    b.onChange(schedule)
+  }
+  syncHistory()
+}
+// Les mises à jour arrivent par paquets : une seule réception par tâche.
+let scheduled = false
+function schedule() {
+  if (scheduled) return
+  scheduled = true
+  queueMicrotask(() => {
+    scheduled = false
+    received()
+  })
+}
+/** Une modification reçue pendant un geste attend sa fin : le geste désigne les éléments par leur indice. */
+let waiting = false
+function received() {
+  if (!bridge) return
+  if (frozenPeriod.value) {
+    waiting = true
+    return
+  }
+  waiting = false
+  bridge.push(toRaw(doc.value))
+  const item = selectedItem()
+  if (!bridge.pull(doc.value)) {
+    notice.value = { tone: 'error', text: INVALID }
+    return
+  }
+  reselect(item && toRaw(item))
+}
+const INVALID = 'La session a reçu une timeline invalide : elle n\'est pas affichée.'
+/** Après une réception, la sélection suit son élément ; supprimé, elle disparaît. */
+function reselect(item: object | null) {
+  const s = selection.value
+  if (!s) return
+  let next: Sel | null = null
+  doc.value.projets.forEach((p, i) => {
+    if (s.kind === 'projet' && toRaw(p) === item) next = { kind: 'projet', projet: i, index: i }
+    const j = s.kind === 'phase' ? p.phases.findIndex(x => toRaw(x) === item) : s.kind === 'jalon' ? p.jalons.findIndex(x => toRaw(x) === item) : -1
+    if (j >= 0) next = { kind: s.kind, projet: i, index: j }
+  })
+  const found = next as Sel | null
+  if (!found) selection.value = null
+  else if (found.projet !== s.projet || found.index !== s.index) selection.value = found
+}
 
 function selectedItem() {
   const s = selection.value
@@ -290,6 +376,8 @@ function start() {
   if (started) return
   started = true
   watch(doc, persist, { deep: true })
+  watch(doc, () => bridge?.push(toRaw(doc.value)), { deep: true })
+  watch(frozenPeriod, (p) => { if (!p && waiting) received() })
   // Un autre onglet a modifié la timeline ouverte : la dernière écriture l'emporte.
   window.addEventListener('storage', (e) => {
     if (!current.value || e.key !== docKey(current.value) || e.newValue === null || e.newValue === written) return
@@ -310,7 +398,7 @@ function loadFonts() {
 export function useTimeline() {
   return {
     doc, selection, notice, brokenDraft, current, saved, created, takeFocus, frozenPeriod, zoom, replaced, canUndo, canRedo, fontsTick, slideLayout,
-    measure, today, start, snapshot, change, beginTyping, typed, replace, undo, redo, selectedItem, clampDate, dayAfter,
+    measure, today, start, snapshot, change, beginTyping, typed, replace, undo, redo, attach, selectedItem, clampDate, dayAfter,
     addProjet, addJalon, pushPhase, removeSelected, moveProjet, blank, openNew, openId, openHash, openIncoming, openExample, createNew, recent,
     loadFonts, styleThumb, thumb,
     period: () => frozenPeriod.value ?? bounds(doc.value),

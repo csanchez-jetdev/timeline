@@ -7,6 +7,8 @@
  */
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
+import * as Y from 'yjs'
+import { createBridge, read } from '../app/utils/collab.ts'
 import { layout, SLIDE_WIDTH } from '../app/utils/layout.ts'
 import { deflateRawSync, crc32 as zlibCrc32 } from 'node:zlib'
 import { EXEMPLE_IA, instructions, llmsTxt, SKILL_DESCRIPTION, skillZip } from '../app/utils/ia.ts'
@@ -67,6 +69,11 @@ assert.equal(normalizeTimeline({ marques: { atelier: {} }, projets: [] }).marque
 assert.deepEqual(
   normalizeTimeline({ projets: [{ nom: ' A ', jalons: [{ date: '2026-01-05', titre: '' }] }] }),
   { titre: 'Sans titre', projets: [{ nom: 'A', phases: [], jalons: [{ date: '2026-01-05', type: 'atelier' }] }] },
+)
+// En session, la saisie en cours passe telle quelle.
+assert.deepEqual(
+  normalizeTimeline({ titre: '', fond: '#ABCDEF', projets: [{ nom: 'A ', jalons: [{ date: '2026-01-05', titre: '' }] }] }, { live: true }),
+  { titre: '', fond: '#ABCDEF', projets: [{ nom: 'A ', phases: [], jalons: [{ date: '2026-01-05', type: 'atelier', titre: '' }] }] },
 )
 
 console.log('modèle : ok')
@@ -291,4 +298,138 @@ console.log('mise en page : ok')
   assert.deepEqual(list(s).map(e => e.id).sort(), [b, ancien].sort())
   assert.throws(() => create(memory(100), clone(EXEMPLE)), /quota/)
   console.log('stockage : ok')
+}
+
+// La session à plusieurs, sans réseau : chaque participant a sa timeline, son document Yjs
+// et son pont ; les mises à jour passent de l'un à l'autre comme par le relais.
+{
+  const peer = (t: Timeline = { titre: '', projets: [] }) => {
+    const ydoc = new Y.Doc()
+    return { ydoc, bridge: createBridge(ydoc), doc: clone(t) }
+  }
+  type Peer = ReturnType<typeof peer>
+  const send = (from: Peer, to: Peer) => Y.applyUpdate(to.ydoc, Y.encodeStateAsUpdate(from.ydoc, Y.encodeStateVector(to.ydoc)))
+  /** A ouvre la session avec l'exemple, B la rejoint. */
+  const start = () => {
+    const a = peer(EXEMPLE)
+    a.bridge.push(a.doc)
+    a.bridge.undo.clear()
+    const b = peer()
+    send(a, b)
+    assert.ok(b.bridge.pull(b.doc))
+    return [a, b] as const
+  }
+  /** Chacun envoie ses modifications, reçoit celles de l'autre et les affiche. */
+  const exchange = (a: Peer, b: Peer) => {
+    a.bridge.push(a.doc)
+    b.bridge.push(b.doc)
+    send(a, b)
+    send(b, a)
+    assert.ok(a.bridge.pull(a.doc) && b.bridge.pull(b.doc))
+    assert.deepEqual(a.doc, b.doc)
+  }
+  {
+    const [a, b] = start()
+    assert.deepEqual(b.doc, EXEMPLE)
+    // Deux éléments modifiés en même temps.
+    a.doc.projets[0]!.nom = 'Portail A'
+    b.doc.projets[1]!.phases[0]!.nom = 'Phase B'
+    exchange(a, b)
+    assert.equal(b.doc.projets[0]!.nom, 'Portail A')
+    assert.equal(a.doc.projets[1]!.phases[0]!.nom, 'Phase B')
+    // Un ajout de chaque côté : les deux restent.
+    const n = a.doc.projets[0]!.jalons.length
+    a.doc.projets[0]!.jalons.push({ date: '2026-10-01', type: 'atelier', titre: 'de A' })
+    b.doc.projets[0]!.jalons.push({ date: '2026-10-02', type: 'livraison', titre: 'de B' })
+    exchange(a, b)
+    assert.deepEqual(a.doc.projets[0]!.jalons.slice(n).map(j => j.titre).sort(), ['de A', 'de B'])
+    // Suppression contre modification : la suppression l'emporte.
+    a.doc.projets.splice(2, 1)
+    b.doc.projets[2]!.nom = 'Renommé'
+    exchange(a, b)
+    assert.equal(a.doc.projets.length, EXEMPLE.projets.length - 1)
+    assert.ok(!b.doc.projets.some(p => p.nom === 'Renommé'))
+    // Un projet déplacé pendant qu'un autre en renomme un troisième.
+    const [p0, p1] = [a.doc.projets[0]!.nom, a.doc.projets[1]!.nom]
+    a.doc.projets.splice(1, 0, a.doc.projets.splice(0, 1)[0]!)
+    b.doc.projets[2]!.nom = 'Dernier'
+    exchange(a, b)
+    assert.deepEqual(b.doc.projets.map(p => p.nom), [p1, p0, 'Dernier'])
+    // Rien de changé, rien d'envoyé.
+    let updates = 0
+    a.ydoc.on('update', () => updates++)
+    a.bridge.push(a.doc)
+    assert.equal(updates, 0)
+    // La timeline remplacée en entier (panneau JSON) : rien ne reste de l'ancienne.
+    a.doc = clone(EXEMPLES[1]!.timeline)
+    exchange(a, b)
+    assert.deepEqual(b.doc, EXEMPLES[1]!.timeline)
+  }
+  {
+    // Un glisser : les modifications reçues attendent sa fin, et il ne les défait pas.
+    const [a, b] = start()
+    const titres = EXEMPLE.projets[0]!.jalons.map(j => j.titre)
+    b.doc.projets[0]!.jalons.splice(0, 1)
+    b.doc.projets[0]!.jalons[0]!.titre = 'Modifié par B'
+    b.doc.projets[0]!.jalons.push({ date: '2026-10-02', type: 'livraison', titre: 'Ajouté par B' })
+    b.bridge.push(b.doc)
+    send(b, a) // reçu, pas encore affiché : A désigne toujours le jalon par son ancien indice
+    a.doc.projets[0]!.jalons[2]!.date = '2026-09-15'
+    a.bridge.push(a.doc)
+    a.doc.projets[0]!.jalons[2]!.date = '2026-09-16'
+    a.bridge.push(a.doc)
+    assert.ok(a.bridge.pull(a.doc))
+    const jalons = a.doc.projets[0]!.jalons
+    assert.deepEqual(jalons.map(j => j.titre), ['Modifié par B', ...titres.slice(2), 'Ajouté par B'])
+    assert.equal(jalons[1]!.date, '2026-09-16')
+    send(a, b)
+    assert.ok(b.bridge.pull(b.doc))
+    assert.deepEqual(a.doc, b.doc)
+  }
+  {
+    // Annuler ne défait que ses propres modifications.
+    const [a, b] = start()
+    a.doc.titre = 'Titre de A'
+    a.bridge.push(a.doc)
+    a.bridge.undo.stopCapturing()
+    b.doc.projets[0]!.nom = 'Nom de B'
+    exchange(a, b)
+    a.bridge.undo.undo()
+    assert.ok(a.bridge.pull(a.doc))
+    assert.equal(a.doc.titre, EXEMPLE.titre)
+    assert.equal(a.doc.projets[0]!.nom, 'Nom de B')
+    a.bridge.undo.redo()
+    assert.ok(a.bridge.pull(a.doc))
+    assert.equal(a.doc.titre, 'Titre de A')
+    send(a, b)
+    assert.ok(b.bridge.pull(b.doc))
+    assert.deepEqual(a.doc, b.doc)
+  }
+  {
+    // La saisie en cours passe telle quelle : espace final, texte vide.
+    const [a, b] = start()
+    a.doc.projets[0]!.nom = 'Portail '
+    a.doc.titre = ''
+    a.bridge.push(a.doc)
+    send(a, b)
+    assert.ok(b.bridge.pull(b.doc))
+    assert.equal(b.doc.projets[0]!.nom, 'Portail ')
+    assert.equal(b.doc.titre, '')
+  }
+  // Un document rendu invalide par un participant n'est pas affiché.
+  const list = (y: Y.Map<unknown>, k: string) => y.get(k) as Y.Array<Y.Map<unknown>>
+  const corruptions: ((root: Y.Map<unknown>) => void)[] = [
+    root => root.set('inconnu', 1),
+    root => list(list(root, 'projets').get(0), 'jalons').get(0).set('date', 'demain'),
+    root => root.set('projets', [1, 2]),
+  ]
+  for (const corrupt of corruptions) {
+    const [a, b] = start()
+    corrupt(a.ydoc.getMap('timeline'))
+    send(a, b)
+    assert.equal(read(b.ydoc), null)
+    assert.equal(b.bridge.pull(b.doc), false)
+    assert.deepEqual(b.doc, EXEMPLE)
+  }
+  console.log('session : ok')
 }
