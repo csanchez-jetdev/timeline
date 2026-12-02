@@ -38,6 +38,7 @@ Sans compte, sans installation, et sans serveur qui voie vos données.
 - **Un repère « aujourd'hui »**, une légende, le titre dans l'image : chaque élément s'affiche ou se masque.
 - **Une alerte de lisibilité.** L'éditeur prévient quand un libellé passerait sous 7,5 pt sur la slide.
 - **Six exemples** à ouvrir dans l'éditeur : projet client, projet étudiant, roadmap produit, déménagement, congés d'équipe, vacances en famille.
+- **À plusieurs, en direct.** Un lien « Peut modifier » ou « Lecture seule » fait entrer d'autres personnes dans la timeline ouverte, pour une durée choisie. Chacun voit les modifications des autres aussitôt. La fonction n'apparaît que si l'instance a un [relais](#le-relais-des-sessions-à-plusieurs).
 - **Avec une IA.** ChatGPT, Claude, Le Chat ou un agent de code pose les questions sur le projet ou reprend un planning existant, puis rend la timeline : un JSON à coller, ou un lien qui l'ouvre directement.
 
 ## Captures
@@ -65,6 +66,7 @@ Tout tourne dans le navigateur : la mise en page, l'édition, les exports et l'e
 |---|---|
 | Retrouver ses timelines | Chaque timeline reste dans le `localStorage` du navigateur, sur cet appareil, et la page Mes timelines les liste. Effacer les données du site les efface. |
 | Garder une version | Un fichier JSON, qui se rouvre, se versionne et se compare. |
+| Modifier à plusieurs | Une session temporaire. La timeline reste dans le navigateur de la personne qui partage ; les autres la reçoivent par un relais qui ne voit passer que des messages chiffrés de bout en bout. Rien n'est gardé chez les invités, sauf la copie qu'ils choisissent d'ajouter. |
 | Transmettre | Un lien qui contient toute la timeline, compressée dans le fragment (`#…`) de l'adresse. Le navigateur n'envoie jamais le fragment au serveur ([RFC 3986, §3.5](https://www.rfc-editor.org/rfc/rfc3986#section-3.5)). Toute personne qui reçoit le lien peut donc lire la timeline. |
 
 ## Avec une IA
@@ -98,6 +100,7 @@ Les informations du projet passent par l'IA choisie, avec ses propres conditions
 | [`@nuxt/fonts`](https://fonts.nuxt.com) | Carlito (métriques de Calibri) et Montserrat, servies depuis le domaine du site. |
 | [`pptxgenjs`](https://gitbrent.github.io/PptxGenJS/) | Export PowerPoint, chargé seulement au moment d'exporter. |
 | [`@lucide/vue`](https://lucide.dev) | Icônes, embarquées dans le build. |
+| [Yjs](https://yjs.dev) | Fusion des modifications simultanées d'une session à plusieurs, chargé seulement à l'ouverture d'une session. |
 
 Aucune autre dépendance d'exécution : la validation du fichier, la mise en page, le SVG, l'encodage du lien et l'archive ZIP du skill sont écrits à la main.
 
@@ -165,6 +168,17 @@ Le lien qu'écrit une IA, `/editeur#json=<payload>`, saute la forme compacte : c
 node -e "console.log('https://timeline.c-sanchez.fr/editeur#json='+require('zlib').deflateRawSync(require('fs').readFileSync('timeline.json')).toString('base64url'))"
 ```
 
+### Les sessions à plusieurs
+
+Forme du lien : `/editeur#s1=<salon>.<secret>.<empreinte>`. Il ne porte pas la timeline, et son fragment ne part jamais vers un serveur.
+
+- Le navigateur de la personne qui partage fait autorité. Il ouvre un salon sur le relais (`relay/server.ts`), qui fait suivre les messages sans pouvoir les lire et ne stocke rien.
+- Chaque participant crée des clés éphémères P-256 avec WebCrypto. L'invité vérifie la clé du propriétaire grâce à l'empreinte du lien et prouve qu'il connaît le secret de son lien (HMAC). Les deux en dérivent une clé commune (ECDH, HKDF, AES-GCM).
+- Une modification d'invité part chiffrée vers le propriétaire, qui vérifie le droit, valide la timeline qui en résulte, l'applique et la rediffuse chiffrée avec la clé de session et signée (ECDSA). Exclure une personne change la clé de session.
+- La session s'arrête à la fin de la durée choisie, quand le propriétaire l'arrête, ou quand il ferme son onglet : le relais lui laisse 30 s pour revenir, le temps d'un rechargement.
+
+Le protocole n'a pas encore eu de relecture cryptographique indépendante.
+
 ### Arborescence
 
 ```
@@ -172,7 +186,8 @@ app/
 ├── pages/                accueil, éditeur, mes timelines, pages d'exemple, nouveautés
 ├── components/           canevas, panneau de propriétés, export, aperçu de slide…
 ├── composables/
-│   └── useTimeline.ts    document, sélection, historique, enregistrement
+│   ├── useTimeline.ts    document, sélection, historique, enregistrement
+│   └── useSession.ts     session à plusieurs : connexion au relais, reprise, fin
 └── utils/
     ├── timeline.ts       schéma fermé et validation
     ├── layout.ts         mise en page : timeline vers scène de primitives
@@ -180,12 +195,15 @@ app/
     ├── svg.ts            rendu SVG de la scène
     ├── export.ts         export PNG et PowerPoint
     ├── nouveautes.ts     le journal des nouveautés, une entrée par version
-    ├── share.ts          encodage du lien de partage
+    ├── share.ts          encodage du lien de partage, lecture du lien de session
+    ├── collab.ts         pont entre la timeline et le document Yjs d'une session
+    ├── session.ts        clés, chiffrement et protocole d'une session
     ├── store.ts          les timelines gardées dans le navigateur
     ├── ia.ts             les instructions pour une IA, llms.txt et le skill Claude
     └── exemples.ts       les exemples des pages publiques
 server/routes/llms.txt.ts /llms.txt, prérendu en fichier statique
-scripts/check.ts          contrôles du modèle, de la mise en page, des nouveautés, du lien, des instructions pour une IA et du stockage
+relay/                    le relais WebSocket des sessions, son image et ses contrôles
+scripts/check.ts          contrôles du modèle, de la mise en page, des nouveautés, du lien, des instructions pour une IA, du stockage et des sessions
 ```
 
 Les modules de `app/utils` s'importent entre eux par chemin relatif, sans auto-import : ils s'exécutent aussi hors de Nuxt, ce qui permet à `scripts/check.ts` de tourner sans navigateur.
@@ -206,7 +224,8 @@ pnpm dev          # http://localhost:3000
 | `pnpm dev` | Serveur de développement. |
 | `pnpm generate` | Site statique dans `.output/public`. |
 | `pnpm preview` | Sert le build localement. |
-| `pnpm check` | Contrôles sans navigateur : modèle, contrastes de chaque style, mise en page, journal des nouveautés, aller-retour du lien, instructions pour une IA et skill, stockage. |
+| `pnpm check` | Contrôles sans navigateur : modèle, contrastes de chaque style, mise en page, journal des nouveautés, aller-retour du lien, instructions pour une IA et skill, stockage, fusion et protocole des sessions. |
+| `pnpm --filter timeline-relay check` | Contrôles du relais, contre un vrai serveur. |
 
 ### Héberger votre instance
 
@@ -232,6 +251,22 @@ La mesure d'audience ([Rybbit](https://rybbit.com), sans cookie) reste désactiv
 ```sh
 docker build --build-arg NUXT_PUBLIC_RYBBIT_SITE_ID=<identifiant> -t timeline .
 ```
+
+#### Le relais des sessions à plusieurs
+
+Sans relais, l'éditeur n'affiche pas « Modifier à plusieurs ». Le relais est un petit serveur Node.js, sans stockage, publié dans une seconde image :
+
+```sh
+docker run -d -p 8787:8787 -e ALLOWED_ORIGIN=https://timeline.example.org ghcr.io/csanchez-jetdev/timeline-relay
+```
+
+`ALLOWED_ORIGIN` liste les adresses du site admises, séparées par des virgules. Placez le relais derrière votre reverse proxy en HTTPS, puis construisez le site avec son adresse en `wss://` :
+
+```sh
+docker build --build-arg NUXT_PUBLIC_COLLAB_URL=wss://relais.example.org -t timeline .
+```
+
+En local, `docker compose up -d --build` construit le site avec l'adresse du relais de `compose.yaml` : les sessions fonctionnent sur `http://localhost:8080`. La page `/` du relais teste la connexion depuis un réseau donné.
 
 La mesure remonte le chemin de la page, des événements d'usage (l'action, des comptes de projets et de jalons, le style, le format d'export) et les erreurs JavaScript imprévues, jamais le contenu d'une timeline ni le fragment qui la porte.
 

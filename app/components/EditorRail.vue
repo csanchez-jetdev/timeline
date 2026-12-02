@@ -35,7 +35,7 @@ const close = (id: string) => document.getElementById(id)?.hidePopover()
       <button class="menu-item" type="button" role="menuitem" @click="close('file-menu'); emit('create')"><FilePlus2 :size="16" /> Nouvelle timeline…</button>
       <button class="menu-item" type="button" role="menuitem" @click="close('file-menu'); emit('open')"><Upload :size="16" /> Ouvrir un fichier JSON…</button>
       <button class="menu-item" type="button" role="menuitem" @click="close('file-menu'); emit('save')"><FileDown :size="16" /> Télécharger le fichier JSON</button>
-      <button class="menu-item" type="button" role="menuitem" @click="close('file-menu'); emit('json')"><Braces :size="16" /> Modifier le JSON…</button>
+      <button v-if="!tl.readonly.value" class="menu-item" type="button" role="menuitem" @click="close('file-menu'); emit('json')"><Braces :size="16" /> Modifier le JSON…</button>
     </div>
 
     <div id="help" popover class="menu max-h-[calc(100dvh-16px)] w-80 overflow-y-auto p-4" @beforetoggle="place($event, horizontal ? 'above-end' : 'right')" @toggle="($event as ToggleEvent).newState === 'open' && track('aide_ouverte')">

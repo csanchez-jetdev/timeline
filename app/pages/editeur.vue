@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { Check, ChevronDown, ChevronRight, CircleAlert, Download, Eye, FileDown, Image as ImageIcon, Info, LayoutList, Link2, Maximize, Minus, PanelRightOpen, PenLine, Plus, Presentation, TriangleAlert, X } from '@lucide/vue'
+import { Check, ChevronDown, ChevronRight, CircleAlert, CopyPlus, Download, Eye, FileDown, Image as ImageIcon, Info, LayoutList, Link2, Maximize, Minus, PanelRightOpen, PenLine, Plus, Presentation, TriangleAlert, Users, X } from '@lucide/vue'
 import { ZOOM } from '~/composables/useTimeline'
 import { EXEMPLE } from '~/utils/exemples'
 import { downloadJson } from '~/utils/export'
 import { slideReadability } from '~/utils/layout'
 import { menuKeys, place } from '~/utils/popover'
-import { encodeTimeline, HASH_PREFIX } from '~/utils/share'
+import { encodeTimeline, HASH_PREFIX, parseLink } from '~/utils/share'
 import { shape, track } from '~/utils/track'
 import { normalizeTimeline } from '~/utils/timeline'
 
 const tl = useTimeline()
 const { doc, notice, zoom, selection } = tl
+const session = useSession()
 // Titre fixe : la mesure d'audience remonte le titre de l'onglet, qui ne doit
 // pas porter celui d'une timeline.
 useHead({ title: 'Éditeur | Timeline' })
@@ -30,6 +31,7 @@ onMounted(async () => {
   panelOpen.value = wide.value
   media.addEventListener('change', onMedia)
   await openTimeline()
+  session.resume()
   syncAddress()
   track('editeur_ouvert', shape(doc.value))
 })
@@ -37,17 +39,22 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', keys)
   window.removeEventListener('hashchange', onHash)
   media?.removeEventListener('change', onMedia)
+  session.leave()
 })
 
-// La timeline à ouvrir : un lien de partage, sinon celle préparée par l'accueil ou un
-// exemple, sinon celle de l'adresse ou déjà ouverte, sinon la plus récente, sinon l'exemple.
+// La timeline à ouvrir : une session à rejoindre, un lien de partage, sinon celle préparée par
+// l'accueil ou un exemple, sinon celle de l'adresse ou déjà ouverte, sinon la plus récente, sinon l'exemple.
 const route = useRoute()
 const router = useRouter()
 async function openTimeline() {
+  if (session.invite(parseLink(location.hash)) || session.rejoin()) return
   if (await tl.openHash() || tl.openIncoming()) return
   const id = typeof route.query.id === 'string' ? route.query.id : tl.current.value
   if (id && (id === tl.current.value || tl.openId(id))) return
   if (id) notice.value = { tone: 'info', text: 'Cette timeline n\'est pas enregistrée dans ce navigateur. Voici la plus récente.' }
+  openLatest()
+}
+function openLatest() {
   const latest = tl.recent()[0]
   if (!latest || !tl.openId(latest.id)) tl.openNew(structuredClone(EXEMPLE))
 }
@@ -55,7 +62,7 @@ async function openTimeline() {
 const syncAddress = () => router.replace({ query: tl.current.value ? { id: tl.current.value } : {}, hash: '' })
 watch(tl.current, syncAddress)
 async function onHash() {
-  await tl.openHash()
+  if (!session.invite(parseLink(location.hash))) await tl.openHash()
   syncAddress()
 }
 
@@ -90,6 +97,7 @@ function keys(e: KeyboardEvent) {
   const mod = e.ctrlKey || e.metaKey
   const s = selection.value
   if (inField || mode.value === 'apercu' || document.querySelector('dialog[open], :popover-open')) return
+  if (tl.readonly.value && e.key !== 'Escape') return
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) tl.redo(); else tl.undo(); track('raccourci', { touche: e.shiftKey ? 'retablir' : 'annuler' }) }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); tl.redo(); track('raccourci', { touche: 'retablir' }) }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); tl.removeSelected(); track('raccourci', { touche: 'supprimer' }) }
@@ -191,12 +199,16 @@ function settings() {
         class="min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-[15px] font-medium hover:border-line focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-accent/25 supports-[field-sizing:content]:flex-initial supports-[field-sizing:content]:field-sizing-content md:max-w-md"
         :value="doc.titre"
         aria-label="Titre de la timeline"
+        :readonly="tl.readonly.value"
         @focus="tl.beginTyping"
         @input="tl.typed(() => { doc.titre = ($event.target as HTMLInputElement).value })"
         @change="doc.titre = doc.titre.trim() || 'Sans titre'; track('champ_modifie', { element: 'timeline', champ: 'titre' })"
       >
       <!-- L'enregistrement est automatique : on le montre, plutôt qu'un bouton Enregistrer. -->
-      <span v-if="tl.saved.value === 'ok'" class="flex shrink-0 items-center gap-1 text-xs text-muted max-lg:hidden">
+      <span v-if="session.role.value === 'guest'" class="flex shrink-0 items-center gap-1 text-xs text-muted max-lg:hidden">
+        Session {{ session.host.value ? session.de(session.host.value) : 'à plusieurs' }} : rien n'est gardé sur cet appareil
+      </span>
+      <span v-else-if="tl.saved.value === 'ok'" class="flex shrink-0 items-center gap-1 text-xs text-muted max-lg:hidden">
         <Check :size="14" aria-hidden="true" /> Enregistré dans ce navigateur
       </span>
       <span v-else class="flex shrink-0 items-center gap-1 text-xs text-alert max-lg:hidden" title="Le navigateur refuse d'enregistrer : téléchargez le fichier JSON depuis le menu Exporter.">
@@ -211,6 +223,13 @@ function settings() {
           </label>
         </div>
         <span class="mx-1 h-5 w-px bg-line max-sm:hidden" aria-hidden="true" />
+        <button v-if="session.role.value" class="btn btn-quiet" type="button" title="Session à plusieurs" @click="session.view.value = 'session'">
+          <span v-if="session.status.value === 'active'" class="flex -space-x-1.5" aria-hidden="true">
+            <span v-for="p in session.people.value.slice(0, 4)" :key="p.id" class="grid size-6 place-items-center rounded-full text-[11px] font-semibold text-white ring-2 ring-paper" :style="{ background: session.color(p.color) }">{{ p.name.slice(0, 1).toUpperCase() }}</span>
+          </span>
+          <Users v-else :size="16" class="text-muted" />
+          <span :class="session.status.value === 'active' && 'max-lg:sr-only'">{{ session.status.value === 'active' ? `${session.people.value.length} dans la session` : session.status.value === 'absent' ? 'En attente' : 'Connexion…' }}</span>
+        </button>
         <template v-if="warnings.length">
           <button class="btn btn-quiet text-muted" type="button" popovertarget="warnings">
             <TriangleAlert :size="16" class="text-alert" />
@@ -238,10 +257,12 @@ function settings() {
           <div role="group" aria-labelledby="export-menu-lien">
             <p id="export-menu-lien" class="px-2.5 pt-1 pb-1 text-xs font-medium text-muted">Partager</p>
             <button class="menu-item" type="button" role="menuitem" @click="closeMenu(); share()"><Link2 :size="16" /> Copier le lien</button>
+            <button v-if="session.available && session.role.value !== 'guest'" class="menu-item" type="button" role="menuitem" @click="closeMenu(); session.open()"><Users :size="16" /> Modifier à plusieurs…</button>
           </div>
           <div class="mx-1 my-1.5 h-px bg-line" role="separator" />
           <div role="group" aria-labelledby="export-menu-copie">
             <p id="export-menu-copie" class="px-2.5 pt-1 pb-1 text-xs font-medium text-muted">Garder une copie</p>
+            <button v-if="session.role.value === 'guest' && session.copyable.value" class="menu-item" type="button" role="menuitem" @click="closeMenu(); tl.keepCopy()"><CopyPlus :size="16" /> Ajouter à mes timelines</button>
             <button class="menu-item" type="button" role="menuitem" @click="closeMenu(); saveFile()"><FileDown :size="16" /> Télécharger le fichier JSON</button>
           </div>
         </div>
@@ -316,5 +337,6 @@ function settings() {
     <ExportDialog ref="exportDialog" />
     <JsonDialog ref="jsonDialog" />
     <CreateDialog ref="creator" />
+    <SessionDialog @discard="openLatest" />
   </div>
 </template>

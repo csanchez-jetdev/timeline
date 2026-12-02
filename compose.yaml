@@ -1,7 +1,11 @@
 services:
   timeline:
     image: ghcr.io/csanchez-jetdev/timeline:latest
-    build: .
+    build:
+      context: .
+      args:
+        # Le relais ci-dessous, vu du navigateur. L'image publiée n'en a pas : `--build` l'active.
+        NUXT_PUBLIC_COLLAB_URL: ws://localhost:8787
     ports:
       - "8080:8080"
     restart: unless-stopped

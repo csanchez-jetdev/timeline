@@ -156,7 +156,8 @@ function icon(k: TypeJalon, forme: Forme = looks.value[k].forme) {
       </button>
     </header>
 
-    <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <!-- En lecture seule, un seul attribut désactive tous les champs du panneau. -->
+    <fieldset :disabled="tl.readonly.value" class="m-0 flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto border-0 p-4">
       <!-- Jalon -->
       <template v-if="jalon">
         <label class="field">Titre
@@ -348,6 +349,6 @@ function icon(k: TypeJalon, forme: Forme = looks.value[k].forme) {
           </fieldset>
         </section>
       </template>
-    </div>
+    </fieldset>
   </aside>
 </template>

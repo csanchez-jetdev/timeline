@@ -37,6 +37,8 @@ const frozenPeriod = ref<Periode | null>(null)
 /** L'échelle de la page dans le canevas : 1 = 100 %, la timeline à sa taille d'export. */
 const zoom = ref(1)
 export const ZOOM = { min: 0.1, max: 4 }
+/** L'invité d'une session sans droit de modifier : panneau, canevas et raccourcis ne modifient rien. */
+const readonly = ref(false)
 /** Incrémenté quand le document est remplacé en entier : le canevas recadre la page. */
 const replaced = ref(0)
 // En heure locale : toISOString() donnerait la date UTC, donc la veille entre 0 h et 2 h à Paris.
@@ -109,10 +111,13 @@ const redo = () => travel(future, past)
  * débranche (null). Un document vide reçoit la timeline (le propriétaire) ; sinon,
  * la timeline reçoit le document (un invité). L'historique d'avant ne s'annule plus :
  * Annuler ne défait que les modifications faites ici pendant la session.
+ * `onLeave` : appelé si une autre timeline s'ouvre, ce qui met fin à la session.
  */
-function attach(b: Bridge | null) {
+let onLeave: (() => void) | undefined
+function attach(b: Bridge | null, leave?: () => void) {
   bridge?.destroy()
   bridge = b
+  onLeave = b ? leave : undefined
   past.length = future.length = 0
   if (b) {
     // Pas de `push` avant le premier `pull` : un pont neuf prendrait toute la timeline ouverte pour un ajout.
@@ -297,6 +302,12 @@ function recent(): Entry[] {
 
 /** Affiche une autre timeline : historique vide, rien de sélectionné, vue recadrée. */
 function show(id: string | null, t: Timeline) {
+  // La session est branchée sur la timeline affichée : elle s'arrête avant qu'une autre la remplace.
+  if (bridge) {
+    const leave = onLeave
+    attach(null)
+    leave?.()
+  }
   current.value = id
   past.length = future.length = 0
   syncHistory()
@@ -322,6 +333,17 @@ function openId(id: string) {
     notice.value = { tone: 'error', text: `Timeline illisible (${err instanceof Error ? err.message : err}) : son texte est dans le panneau JSON.` }
   }
   return true
+}
+
+/** Ajoute une copie de la timeline affichée à celles du navigateur, sans l'ouvrir : l'invité d'une session y reste. */
+function keepCopy() {
+  try {
+    create(store()!, structuredClone(toRaw(doc.value)))
+    notice.value = { tone: 'info', text: 'Une copie est ajoutée à vos timelines, dans ce navigateur.' }
+  }
+  catch {
+    notice.value = { tone: 'error', text: REFUSED }
+  }
 }
 
 /** Ajoute une timeline à celles du navigateur et l'ouvre. Si le navigateur refuse, elle s'ouvre sans être enregistrée. */
@@ -397,9 +419,9 @@ function loadFonts() {
 
 export function useTimeline() {
   return {
-    doc, selection, notice, brokenDraft, current, saved, created, takeFocus, frozenPeriod, zoom, replaced, canUndo, canRedo, fontsTick, slideLayout,
+    doc, selection, notice, brokenDraft, current, saved, created, takeFocus, frozenPeriod, zoom, replaced, readonly, canUndo, canRedo, fontsTick, slideLayout, keepCopy,
     measure, today, start, snapshot, change, beginTyping, typed, replace, undo, redo, attach, selectedItem, clampDate, dayAfter,
-    addProjet, addJalon, pushPhase, removeSelected, moveProjet, blank, openNew, openId, openHash, openIncoming, openExample, createNew, recent,
+    addProjet, addJalon, pushPhase, removeSelected, moveProjet, blank, show, openNew, openId, openHash, openIncoming, openExample, createNew, recent,
     loadFonts, styleThumb, thumb,
     period: () => frozenPeriod.value ?? bounds(doc.value),
   }

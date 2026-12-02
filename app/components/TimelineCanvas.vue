@@ -231,9 +231,14 @@ function phaseMode(ref: Sel, x: number): 'move' | 'start' | 'end' {
 
 function down(e: PointerEvent) {
   if (e.button !== 0) return
+  const ref = refOf(e.target)
+  // En lecture seule, un clic ne fait que sélectionner : le panneau montre l'élément sans le modifier.
+  if (tl.readonly.value) {
+    selection.value = ref
+    return
+  }
   pressStart(e, targetAt(e))
   const p = point(e)
-  const ref = refOf(e.target)
   if (ref) selection.value = ref
   if (ref?.kind === 'jalon') {
     drag = { kind: 'jalon', projet: ref.projet, index: ref.index, x0: p.x, moved: false }
@@ -353,6 +358,7 @@ function rename(ref: Sel) {
 }
 // Double-clic sur une phase, un jalon ou le nom d'un projet : le renommer. Ailleurs sur une ligne : un jalon à cette date.
 function dblOn(t: MenuTarget | null) {
+  if (tl.readonly.value) return
   if (t?.kind === 'element') return rename(t.ref)
   if (!t) return
   tl.addJalon(t.row, t.date)
@@ -365,6 +371,7 @@ const contextMenu = ref<{ open: (t: MenuTarget, x: number, y: number) => void }>
 const FOND: MenuTarget = { kind: 'fond' }
 // Sur le dessin, hors d'un élément ou d'une ligne, l'événement remonte au fond du canevas.
 function context(e: MouseEvent, t: MenuTarget | null) {
+  if (tl.readonly.value) return
   // Un appui long vient d'ouvrir le menu : Android émet aussi contextmenu.
   if (performance.now() - pressedAt < 1000) return e.preventDefault()
   if (!t) return
@@ -446,7 +453,7 @@ function menuFromKeys() {
       />
       <!-- La ligne d'ajout, à l'échelle de la page : dessinée hors de la scène, elle ne sort dans aucun export. -->
       <button
-        v-if="l.addRow"
+        v-if="l.addRow && !tl.readonly.value"
         class="add-row absolute flex origin-top-left items-center gap-2 rounded-lg border border-dashed px-4 text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         :style="{
           left: `${pad.x + 12 * zoom}px`,
