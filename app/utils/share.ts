@@ -97,6 +97,19 @@ export const toBase64url = (bytes: Uint8Array) => {
 }
 export const fromBase64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))
 
+/**
+ * Le lien d'une session à plusieurs : `#s1=<salon>.<secret>.<empreinte>`, en base64url.
+ * Le secret donne le droit (modifier ou lire) ; l'empreinte désigne la clé du
+ * propriétaire (voir session.ts). Il ne porte pas la timeline.
+ */
+export const SESSION_PREFIX = '#s1='
+export interface Link { room: string, secret: string, fp: string }
+export function parseLink(hash: string): Link | null {
+  if (!hash.startsWith(SESSION_PREFIX)) return null
+  const [room = '', secret = '', fp = '', ...rest] = hash.slice(SESSION_PREFIX.length).split('.')
+  return !rest.length && /^[\w-]{22}$/.test(room) && /^[\w-]{22}$/.test(secret) && /^[\w-]{43}$/.test(fp) ? { room, secret, fp } : null
+}
+
 export async function encodeTimeline(t: Timeline): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(pack(t)))
   return toBase64url(await through(json, new CompressionStream('deflate-raw')))

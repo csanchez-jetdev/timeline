@@ -17,16 +17,14 @@
  * - Chaque message du propriétaire porte un numéro croissant, même après un
  *   rechargement : un message rejoué par le relais est ignoré.
  *
- * Fragment du lien : `#s1=<salon>.<secret>.<empreinte>`, en base64url.
+ * Le lien d'invitation : `parseLink` dans share.ts.
  */
 import * as Y from 'yjs'
 import { read } from './collab.ts'
-import { fromBase64url as unb64, toBase64url as b64 } from './share.ts'
+import { type Link, SESSION_PREFIX, fromBase64url as unb64, toBase64url as b64 } from './share.ts'
 
-export const SESSION_PREFIX = '#s1='
 export type Right = 'edit' | 'read'
 export interface Person { id: string, name: string, right: Right | 'owner', color: number }
-export interface Link { room: string, secret: string, fp: string }
 /** Un message vers le relais : `send`, `kick` ou `close` (voir relay/server.ts). */
 export type ToRelay = (msg: object) => void
 
@@ -66,12 +64,6 @@ export async function seal(key: CryptoKey, value: unknown, aad: string) {
 async function unseal(key: CryptoKey, box: string, aad: string): Promise<any> {
   const b = unb64(box)
   return JSON.parse(td.decode(await subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12), additionalData: te.encode(aad) }, key, b.subarray(12))))
-}
-
-export function parseLink(hash: string): Link | null {
-  if (!hash.startsWith(SESSION_PREFIX)) return null
-  const [room = '', secret = '', fp = '', ...rest] = hash.slice(SESSION_PREFIX.length).split('.')
-  return !rest.length && /^[\w-]{22}$/.test(room) && /^[\w-]{22}$/.test(secret) && /^[\w-]{43}$/.test(fp) ? { room, secret, fp } : null
 }
 
 /** Les messages, un à la fois, dans l'ordre : le chiffrement est asynchrone. Un message invalide est ignoré. */
