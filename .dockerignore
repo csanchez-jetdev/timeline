@@ -6,5 +6,7 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+# Le lockfile décrit aussi le relais : son package.json doit l'accompagner.
+!relay/package.json
 !tsconfig.json
 !server

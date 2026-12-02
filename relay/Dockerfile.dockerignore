@@ -1,0 +1,7 @@
+# Seuls le lockfile et le relais partent dans le contexte de build.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!relay/package.json
+!relay/server.ts

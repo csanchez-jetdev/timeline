@@ -5,3 +5,14 @@ services:
     ports:
       - "8080:8080"
     restart: unless-stopped
+  relay:
+    image: ghcr.io/csanchez-jetdev/timeline-relay:latest
+    build:
+      context: .
+      dockerfile: relay/Dockerfile
+    ports:
+      - "8787:8787"
+    environment:
+      # Les origines admises, séparées par des virgules : l'adresse du site.
+      ALLOWED_ORIGIN: http://localhost:8080
+    restart: unless-stopped
