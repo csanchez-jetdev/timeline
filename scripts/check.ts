@@ -7,7 +7,8 @@
  */
 import assert from 'node:assert/strict'
 import { layout, SLIDE_WIDTH } from '../app/utils/layout.ts'
-import { decodeTimeline, encodeTimeline, HASH_PREFIX } from '../app/utils/share.ts'
+import { deflateRawSync } from 'node:zlib'
+import { decodeTimeline, encodeTimeline, HASH_PREFIX, JSON_PREFIX } from '../app/utils/share.ts'
 import { contrast } from '../app/utils/styles.ts'
 import { create, DRAFT_KEY, list, load, migrate, remove, save } from '../app/utils/store.ts'
 import { sameRef } from '../app/utils/svg.ts'
@@ -219,6 +220,13 @@ console.log('mise en page : ok')
     await assert.rejects(decodeTimeline(bad), TimelineError)
   }
   console.log(`lien : ok (exemple ${HASH_PREFIX.length + payload.length} caractères, ${grand.projets.length} projets ${(await encodeTimeline(grand)).length})`)
+
+  // Le lien d'une IA : produit par la commande Node des instructions, il rend le fichier tel quel.
+  const json = (t: Timeline) => deflateRawSync(Buffer.from(JSON.stringify(t, null, 2))).toString('base64url')
+  for (const t of [EXEMPLE, complet, vide]) assert.deepEqual(await decodeTimeline(json(t), true), t)
+  await assert.rejects(decodeTimeline(json(EXEMPLE).slice(0, -20), true), TimelineError)
+  await assert.rejects(decodeTimeline(deflateRawSync(Buffer.from('{"titre": 1}')).toString('base64url'), true), /lien invalide : titre/)
+  console.log(`lien d'une IA : ok (exemple ${JSON_PREFIX.length + json(EXEMPLE).length} caractères)`)
 }
 
 // Le stockage du navigateur : l'ancien brouillon est repris tel quel, un index illisible

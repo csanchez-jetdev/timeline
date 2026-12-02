@@ -1,5 +1,5 @@
 import { layout, type Measure, type ItemRef as Sel } from '~/utils/layout'
-import { decodeTimeline, HASH_PREFIX } from '~/utils/share'
+import { decodeTimeline, HASH_PREFIX, JSON_PREFIX } from '~/utils/share'
 import { svgInner } from '~/utils/svg'
 import { shape, track } from '~/utils/track'
 import { EXEMPLE, EXEMPLE_OUVERT } from '~/utils/exemples'
@@ -252,15 +252,18 @@ function openNew(t: Timeline, text?: string) {
 
 /** Le lien de partage de l'adresse devient une nouvelle timeline. Vrai si elle s'est ouverte. */
 async function openHash() {
-  if (!location.hash.startsWith(HASH_PREFIX)) return false
+  // Le lien de partage (`#t1=`) ou celui qu'écrit une IA (`#json=`).
+  const prefix = [HASH_PREFIX, JSON_PREFIX].find(p => location.hash.startsWith(p))
+  if (!prefix) return false
+  const format = prefix === JSON_PREFIX ? 'json' : 't1'
   try {
-    const t = await decodeTimeline(location.hash.slice(HASH_PREFIX.length))
+    const t = await decodeTimeline(location.hash.slice(prefix.length), format === 'json')
     openNew(t, 'Timeline ouverte depuis un lien. Cette copie est enregistrée dans votre navigateur.')
-    track('lien_ouvert', { resultat: 'ok', ...shape(t) })
+    track('lien_ouvert', { resultat: 'ok', format, ...shape(t) })
     return true
   }
   catch (err) {
-    track('lien_ouvert', { resultat: 'erreur' })
+    track('lien_ouvert', { resultat: 'erreur', format })
     notice.value = { tone: 'error', text: err instanceof Error ? err.message : String(err) }
     return false
   }
