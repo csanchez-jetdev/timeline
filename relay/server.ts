@@ -217,7 +217,8 @@ const PAGE = `<!doctype html>
 <p id="out">Connexion en cours…</p>
 <script type="module">
 const out = document.getElementById('out')
-const url = location.origin.replace(/^http/, 'ws')
+// Derrière un proxy, le relais peut vivre sous un chemin : la page s'y connecte telle qu'elle est servie.
+const url = (location.origin + location.pathname).replace(/^http/, 'ws')
 const rnd = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')
 const room = rnd()
 const t0 = performance.now()
