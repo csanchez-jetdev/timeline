@@ -102,8 +102,12 @@ export function bounds(t: Timeline): Periode {
  * Valide une timeline venue d'un fichier ou d'un lien et la renvoie propre :
  * clés inconnues refusées (une faute de frappe ne passe pas en silence),
  * champs facultatifs vides retirés. L'erreur nomme le champ fautif.
+ *
+ * `live` : l'état d'une session à plusieurs, pris en pleine saisie. Mêmes refus,
+ * mais les textes restent tels que tapés (espaces, texte vide) et la couleur de
+ * fond garde sa casse : l'aller-retour ne doit rien changer sous les doigts.
  */
-export function normalizeTimeline(raw: unknown): Timeline {
+export function normalizeTimeline(raw: unknown, { live = false } = {}): Timeline {
   const fail = (path: string[], msg: string): never => {
     throw new TimelineError(`${path.join(' > ') || 'timeline'} : ${msg}`)
   }
@@ -118,7 +122,7 @@ export function normalizeTimeline(raw: unknown): Timeline {
   const text = (v: unknown, path: string[]): string | undefined => {
     if (v === undefined || v === null) return undefined
     if (typeof v !== 'string') return fail(path, 'texte attendu')
-    return v.trim() || undefined
+    return live ? v : v.trim() || undefined
   }
   const date = (v: unknown, path: string[]): string => (isDate(v) ? v : fail(path, 'date invalide (AAAA-MM-JJ)'))
   const bool = (v: unknown, path: string[]): boolean | undefined => (v === undefined || typeof v === 'boolean' ? v : fail(path, 'vrai ou faux attendu'))
@@ -202,7 +206,7 @@ export function normalizeTimeline(raw: unknown): Timeline {
     titre: text(r.titre, ['titre']) ?? 'Sans titre',
     sousTitre: text(r.sousTitre, ['sousTitre']),
     style: r.style === undefined ? undefined : oneOf(r.style, STYLES, 'tableau', ['style']),
-    fond: (r.fond as string | undefined)?.toLowerCase(),
+    fond: live ? r.fond as string | undefined : (r.fond as string | undefined)?.toLowerCase(),
     affichage,
     libelles,
     marques,
