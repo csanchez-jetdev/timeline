@@ -6,6 +6,7 @@
  * Sort en erreur au premier contrôle qui rate.
  */
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { layout, SLIDE_WIDTH } from '../app/utils/layout.ts'
 import { deflateRawSync, crc32 as zlibCrc32 } from 'node:zlib'
 import { EXEMPLE_IA, instructions, llmsTxt, SKILL_DESCRIPTION, skillZip } from '../app/utils/ia.ts'
@@ -204,6 +205,7 @@ console.log('mise en page : ok')
     assert.ok(isDate(v.date), `${v.version} : date invalide`)
     assert.ok(i === 0 || NOUVEAUTES[i - 1]!.date >= v.date, `${v.version} : les versions vont de la plus récente à la plus ancienne`)
     assert.ok(v.nouveau?.length || v.ameliore?.length || v.corrige?.length, `${v.version} : entrée vide`)
+    if (v.video) for (const f of [v.video.src, v.video.poster]) assert.ok(existsSync(`public${f}`), `${v.version} : ${f} absent de public/`)
   }
   console.log('nouveautés : ok')
 }

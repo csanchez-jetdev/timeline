@@ -37,6 +37,18 @@ const insecable = (s: string) => s.replace(/ (?=[:;!?»])|(?<=«) /g, ' ')
           <p class="mt-1 text-sm text-muted"><time :datetime="v.date">{{ date.format(new Date(`${v.date}T00:00:00Z`)) }}</time></p>
         </header>
         <div class="flex max-w-2xl flex-col gap-6">
+          <video
+            v-if="v.video"
+            :src="v.video.src"
+            :poster="v.video.poster"
+            :aria-label="v.video.alt"
+            width="1280"
+            height="720"
+            class="block aspect-video w-full rounded-xl border border-line bg-paper shadow-(--shadow-float)"
+            controls
+            playsinline
+            preload="none"
+          />
           <section v-for="r in RUBRIQUES.filter(r => v[r.key]?.length)" :key="r.key">
             <h3 class="font-semibold">{{ r.titre }}</h3>
             <ul class="mt-2 flex list-disc flex-col gap-2 pl-5 leading-relaxed text-muted marker:text-line-strong">

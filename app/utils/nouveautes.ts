@@ -10,6 +10,8 @@ export interface Version {
   nouveau?: string[]
   ameliore?: string[]
   corrige?: string[]
+  /** Une courte vidéo de la version, servie depuis `public/` ; `alt` la décrit pour qui ne la voit pas. */
+  video?: { src: string, poster: string, alt: string }
 }
 
 export const NOUVEAUTES: Version[] = [
