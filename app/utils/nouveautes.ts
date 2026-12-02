@@ -16,6 +16,16 @@ export interface Version {
 
 export const NOUVEAUTES: Version[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-02',
+    nouveau: [
+      'Modifiez une timeline à plusieurs, en direct. Dans Exporter, Modifier à plusieurs crée deux liens, Peut modifier et Lecture seule, valables pour la durée choisie, de 30 minutes à 4 heures.',
+      'Chacun voit aussitôt les modifications des autres, leur pointeur et ce qu\'ils ont sélectionné, sous le nom qu\'ils ont choisi.',
+      'La timeline reste dans votre navigateur : les modifications passent par un relais qui ne voit que des messages chiffrés. Les personnes invitées ne gardent rien, sauf la copie qu\'elles ajoutent à leurs timelines.',
+      'Retirez une personne de la session, ou remplacez un lien pour qu\'il ne fasse plus entrer personne.',
+    ],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-02',
     video: {
