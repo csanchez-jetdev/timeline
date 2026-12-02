@@ -15,6 +15,8 @@ export default defineNuxtConfig({
     public: {
       rybbitSiteId: '', // NUXT_PUBLIC_RYBBIT_SITE_ID
       rybbitHost: 'https://app.rybbit.io', // NUXT_PUBLIC_RYBBIT_HOST
+      // NUXT_PUBLIC_COLLAB_URL : l'adresse wss:// du relais (relay/). Vide, pas de session à plusieurs.
+      collabUrl: '',
     },
   },
   modules: ['@nuxt/fonts'],
