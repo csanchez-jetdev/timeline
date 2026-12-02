@@ -90,12 +90,12 @@ async function through(bytes: Uint8Array, stream: CompressionStream | Decompress
   return new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer())
 }
 
-const toBase64url = (bytes: Uint8Array) => {
+export const toBase64url = (bytes: Uint8Array) => {
   let s = ''
   for (const b of bytes) s += String.fromCharCode(b)
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
-const fromBase64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))
+export const fromBase64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))
 
 export async function encodeTimeline(t: Timeline): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(pack(t)))

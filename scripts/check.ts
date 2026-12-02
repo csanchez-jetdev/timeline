@@ -9,10 +9,11 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import * as Y from 'yjs'
 import { createBridge, read } from '../app/utils/collab.ts'
+import { createGuest, createOwner, type GuestSession, type Owner, pairKey, parseLink, type Person, seal } from '../app/utils/session.ts'
 import { layout, SLIDE_WIDTH } from '../app/utils/layout.ts'
 import { deflateRawSync, crc32 as zlibCrc32 } from 'node:zlib'
 import { EXEMPLE_IA, instructions, llmsTxt, SKILL_DESCRIPTION, skillZip } from '../app/utils/ia.ts'
-import { decodeTimeline, encodeTimeline, HASH_PREFIX, JSON_PREFIX } from '../app/utils/share.ts'
+import { decodeTimeline, encodeTimeline, fromBase64url, HASH_PREFIX, JSON_PREFIX, toBase64url } from '../app/utils/share.ts'
 import { contrast } from '../app/utils/styles.ts'
 import { create, DRAFT_KEY, list, load, migrate, remove, save } from '../app/utils/store.ts'
 import { sameRef } from '../app/utils/svg.ts'
@@ -432,4 +433,268 @@ console.log('mise en page : ok')
     assert.deepEqual(b.doc, EXEMPLE)
   }
   console.log('session : ok')
+}
+
+// Le protocole chiffré, au-dessus d'un relais en mémoire qui suit les règles de relay/server.ts.
+// `net.tamper` modifie ou retient un message au passage, `net.kicks = false` ignore les exclusions :
+// un relais malveillant.
+{
+  const net = (() => {
+    const rooms = new Map<string, { token: string, owner: string | null, members: Set<string> }>()
+    const conns = new Map<string, { onMessage: (m: any) => void, room?: string }>()
+    const state = { tamper: null as null | ((to: string, m: any) => any), kicks: true, sent: [] as { to: string, m: any }[] }
+    let next = 0
+    const deliver = (to: string, m: any) => {
+      const c = conns.get(to)
+      const out = state.tamper ? state.tamper(to, m) : m
+      state.sent.push({ to, m })
+      if (c && out) queueMicrotask(() => c.onMessage(out))
+    }
+    function handle(id: string, m: any) {
+      const c = conns.get(id)
+      if (!c) return
+      if (m.t === 'open') {
+        let r = rooms.get(m.room)
+        if (!r) rooms.set(m.room, r = { token: m.token, owner: null, members: new Set() })
+        else if (r.token !== m.token) return
+        const peers = [...r.members]
+        r.owner = id
+        r.members.add(id)
+        c.room = m.room
+        deliver(id, { t: 'ready', id, owner: id, peers })
+        for (const p of peers) deliver(p, { t: 'owner', id })
+        return
+      }
+      if (m.t === 'join') {
+        const r = rooms.get(m.room)
+        if (!r) return deliver(id, { t: 'closed', reason: 'absent' })
+        r.members.add(id)
+        c.room = m.room
+        deliver(id, { t: 'ready', id, owner: r.owner })
+        if (r.owner) deliver(r.owner, { t: 'peer', id })
+        return
+      }
+      const r = c.room ? rooms.get(c.room) : undefined
+      if (!r) return
+      if (m.t === 'send') for (const o of m.to ? [m.to] : r.members) { if (o !== id && r.members.has(o)) deliver(o, { t: 'msg', from: id, d: m.d }) }
+      else if (m.t === 'kick' && r.owner === id && state.kicks) {
+        deliver(m.id, { t: 'closed', reason: 'kicked' })
+        r.members.delete(m.id)
+      }
+      else if (m.t === 'close' && r.owner === id) for (const o of r.members) deliver(o, { t: 'closed', reason: 'ended' })
+    }
+    function leave(id: string) {
+      const room = conns.get(id)?.room
+      const r = room ? rooms.get(room) : undefined
+      conns.delete(id)
+      if (!r) return
+      r.members.delete(id)
+      if (r.owner === id) {
+        r.owner = null
+        for (const o of r.members) deliver(o, { t: 'gone', id })
+      }
+      else if (r.owner) deliver(r.owner, { t: 'gone', id })
+    }
+    return Object.assign(state, {
+      connect(onMessage: (m: any) => void) {
+        const id = `c${next++}`
+        conns.set(id, { onMessage })
+        return { id, send: (m: any) => queueMicrotask(() => handle(id, m)), close: () => leave(id), inject: (m: any) => queueMicrotask(() => onMessage(m)) }
+      },
+    })
+  })()
+  const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setTimeout(r, 2)) }
+  const ownerOf = async (ydoc: Y.Doc, saved?: Awaited<ReturnType<Owner['save']>>) => {
+    const s = { people: [] as Person[], arrivals: [] as string[], cursors: [] as any[], closed: '' }
+    let o!: Owner
+    const c = net.connect(m => o.receive(m))
+    o = await createOwner({ ydoc, name: 'Alice', relay: c.send, batch: 0, saved, events: {
+      roster: (p) => { s.people = p },
+      arrival: p => s.arrivals.push(p.name),
+      cursor: (_, d) => s.cursors.push(d),
+      closed: (r) => { s.closed = r },
+    } })
+    c.send({ t: 'open', room: o.room, token: o.token })
+    return { o, c, s, ydoc }
+  }
+  const guestOf = async (fragment: string, name: string) => {
+    const s = { ydoc: null as Y.Doc | null, right: '', people: [] as Person[], refused: false, closed: '', resets: 0, away: false, cursors: [] as any[] }
+    const link = parseLink(fragment)!
+    let g!: GuestSession
+    const c = net.connect(m => g.receive(m))
+    g = await createGuest({ link, name, relay: c.send, batch: 0, events: {
+      joined: (r, d) => Object.assign(s, { right: r, ydoc: d }),
+      reset: (d) => { s.ydoc = d; s.resets++ },
+      roster: (p) => { s.people = p },
+      refused: () => { s.refused = true },
+      away: () => { s.away = true },
+      back: () => { s.away = false },
+      cursor: (_, d) => s.cursors.push(d),
+      closed: (r) => { s.closed = r },
+    } })
+    c.send({ t: 'join', room: link.room })
+    return { g, c, s }
+  }
+  const titre = (d: Y.Doc | null) => read(d!)?.titre
+  const setTitre = (d: Y.Doc | null, v: string) => d!.getMap('timeline').set('titre', v)
+
+  const ydoc = new Y.Doc()
+  createBridge(ydoc).push(clone(EXEMPLE))
+  const A = await ownerOf(ydoc)
+  await settle()
+  assert.deepEqual(parseLink(A.o.link('edit')), { room: A.o.room, secret: parseLink(A.o.link('edit'))!.secret, fp: parseLink(A.o.link('read'))!.fp })
+  assert.notEqual(A.o.link('edit'), A.o.link('read'))
+  assert.equal(parseLink('#s1=abc.def.ghi'), null)
+
+  // Arrivées : chacun reçoit la timeline et la liste des participants.
+  const B = await guestOf(A.o.link('edit'), 'Bob')
+  await settle()
+  const C = await guestOf(A.o.link('read'), '  Carole  ')
+  await settle()
+  assert.equal(B.s.right, 'edit')
+  assert.equal(C.s.right, 'read')
+  assert.deepEqual(read(C.s.ydoc!), read(A.ydoc))
+  assert.deepEqual(A.s.arrivals, ['Bob', 'Carole'])
+  assert.deepEqual(B.s.people.map(p => `${p.name}:${p.right}`), ['Alice:owner', 'Bob:edit', 'Carole:read'])
+
+  // Une modification de Bob passe par Alice, qui la rediffuse.
+  setTitre(B.s.ydoc, 'Par Bob')
+  await settle()
+  assert.equal(titre(A.ydoc), 'Par Bob')
+  assert.equal(titre(C.s.ydoc), 'Par Bob')
+  // Carole, en lecture seule, n'envoie rien.
+  setTitre(C.s.ydoc, 'Par Carole')
+  await settle()
+  assert.equal(titre(A.ydoc), 'Par Bob')
+
+  // Ève a le lien en lecture seule et un client modifié qui envoie quand même une modification : refusée.
+  {
+    const link = parseLink(A.o.link('read'))!
+    const dh = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
+    const pub = new Uint8Array(await crypto.subtle.exportKey('raw', dh.publicKey))
+    const hmac = await crypto.subtle.importKey('raw', fromBase64url(link.secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    let key: CryptoKey
+    const e = net.connect(async (m) => {
+      if (m.t !== 'msg') return
+      const d = JSON.parse(m.d)
+      const reply = (v: object) => e.send({ t: 'send', to: m.from, d: JSON.stringify(v) })
+      if (d.k === 'offer') {
+        key = await pairKey(dh.privateKey, fromBase64url(d.dh), link.room)
+        reply({ k: 'hello', dh: toBase64url(pub), proof: toBase64url(new Uint8Array(await crypto.subtle.sign('HMAC', hmac, pub))), box: await seal(key, { name: 'Ève' }, `${link.room}/hello`) })
+      }
+      if (d.k === 'welcome') {
+        const forged = new Y.Doc()
+        Y.applyUpdate(forged, Y.encodeStateAsUpdate(A.ydoc))
+        const sv = Y.encodeStateVector(forged)
+        setTitre(forged, 'Par Ève')
+        reply({ k: 'edit', box: await seal(key, { u: toBase64url(Y.encodeStateAsUpdate(forged, sv)) }, `${link.room}/edit`) })
+      }
+    })
+    e.send({ t: 'join', room: link.room })
+    await settle()
+    assert.ok(A.s.arrivals.includes('Ève'))
+    assert.equal(titre(A.ydoc), 'Par Bob')
+    A.o.exclude(e.id)
+    await settle()
+  }
+
+  // Une modification qui rend la timeline invalide n'est pas appliquée : Bob reprend l'état d'Alice.
+  B.s.ydoc!.getMap('timeline').set('inconnu', 1)
+  await settle()
+  assert.equal(B.s.resets, 1)
+  assert.deepEqual(read(B.s.ydoc!), read(A.ydoc))
+  assert.ok(read(A.ydoc))
+  // Ce message rejoué par le relais ne remet pas Bob en arrière.
+  const state = net.sent.findLast(x => x.to === B.c.id && x.m.t === 'msg' && JSON.parse(x.m.d).k === 'state')!.m
+  setTitre(B.s.ydoc, 'Après')
+  await settle()
+  B.c.inject(state)
+  await settle()
+  assert.equal(B.s.resets, 1)
+  assert.equal(titre(B.s.ydoc), 'Après')
+
+  // Le `hello` de Bob rejoué depuis une autre connexion ne fait pas entrer un second Bob.
+  {
+    const hello = net.sent.find(x => x.to === A.c.id && x.m.t === 'msg' && x.m.from === B.c.id && JSON.parse(x.m.d).k === 'hello')!.m
+    const x = net.connect(() => {})
+    x.send({ t: 'join', room: A.o.room })
+    await settle()
+    A.c.inject({ ...hello, from: x.id })
+    await settle()
+    assert.equal(A.o.people().filter(p => p.name === 'Bob').length, 1)
+    x.close()
+  }
+
+  // Curseurs : à tous, chiffrés avec la clé de session.
+  await B.g.cursor({ x: 10, y: 20 })
+  await settle()
+  assert.deepEqual(A.s.cursors.at(-1), { x: 10, y: 20 })
+  assert.deepEqual(C.s.cursors.at(-1), { x: 10, y: 20 })
+
+  // Exclue, Carole ne lit plus rien, même si le relais la garde connectée. (Son titre
+  // écrit en lecture seule reste chez elle et masque celui des autres : on suit le sous-titre.)
+  const sous = (d: Y.Doc | null) => read(d!)?.sousTitre
+  const setSous = (d: Y.Doc, v: string) => d.getMap('timeline').set('sousTitre', v)
+  setSous(A.ydoc, 'Avant exclusion')
+  await settle()
+  assert.equal(sous(C.s.ydoc), 'Avant exclusion')
+  net.kicks = false
+  await A.o.exclude(C.c.id)
+  setSous(A.ydoc, 'Après exclusion')
+  await settle()
+  net.kicks = true
+  assert.equal(sous(B.s.ydoc), 'Après exclusion')
+  assert.equal(sous(C.s.ydoc), 'Avant exclusion')
+  assert.deepEqual(B.s.people.map(p => p.name), ['Alice', 'Bob'])
+
+  // Un message altéré en route est ignoré.
+  const D = await guestOf(A.o.link('read'), 'Denis')
+  await settle()
+  assert.equal(sous(D.s.ydoc), 'Après exclusion')
+  net.tamper = (to, m) => {
+    if (to !== D.c.id || m.t !== 'msg' || JSON.parse(m.d).k !== 'up') return m
+    const d = JSON.parse(m.d)
+    return { ...m, d: JSON.stringify({ ...d, box: d.box.slice(0, 20) + (d.box[20] === 'A' ? 'B' : 'A') + d.box.slice(21) }) }
+  }
+  setSous(A.ydoc, 'Altéré pour Denis')
+  await settle()
+  net.tamper = null
+  assert.equal(sous(B.s.ydoc), 'Altéré pour Denis')
+  assert.equal(sous(D.s.ydoc), 'Après exclusion')
+
+  // Un lien au mauvais secret est refusé ; une fausse empreinte n'aboutit à rien.
+  const lien = parseLink(A.o.link('edit'))!
+  const faux = await guestOf(`#s1=${lien.room}.${toBase64url(new Uint8Array(16))}.${lien.fp}`, 'Intrus')
+  const usurpe = await guestOf(`#s1=${lien.room}.${lien.secret}.${toBase64url(new Uint8Array(32))}`, 'Dupe')
+  await settle()
+  assert.ok(faux.s.refused)
+  assert.equal(faux.s.right, '')
+  assert.equal(usurpe.s.right, '')
+  // Un nouveau lien : l'ancien ne fait plus entrer.
+  const ancien = A.o.link('edit')
+  A.o.renew('edit')
+  const tard = await guestOf(ancien, 'Tard')
+  await settle()
+  assert.ok(tard.s.refused)
+
+  // Alice recharge la page : elle reprend la session, Bob reprend son état et continue.
+  const saved = await A.o.save()
+  A.c.close()
+  await settle()
+  assert.ok(B.s.away)
+  const ydoc2 = new Y.Doc()
+  createBridge(ydoc2).push(read(A.ydoc)!)
+  const A2 = await ownerOf(ydoc2, saved)
+  await settle()
+  assert.ok(!B.s.away)
+  assert.equal(B.s.resets, 2)
+  setTitre(B.s.ydoc, 'Après rechargement')
+  await settle()
+  assert.equal(titre(A2.ydoc), 'Après rechargement')
+
+  // Arrêter : tout le monde est déconnecté.
+  A2.o.stop()
+  await settle()
+  assert.equal(B.s.closed, 'ended')
+  console.log('session chiffrée : ok')
 }
