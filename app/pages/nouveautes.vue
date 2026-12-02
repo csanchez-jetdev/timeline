@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link as LinkIcon } from '@lucide/vue'
 import { NOUVEAUTES } from '~/utils/nouveautes'
 
 useSeoMeta({
@@ -31,9 +32,15 @@ const insecable = (s: string) => s.replace(/ (?=[:;!?»])|(?<=«) /g, ' ')
         pour la suivre.
       </p>
 
-      <article v-for="v in NOUVEAUTES" :key="v.version" class="mt-12 grid gap-x-10 gap-y-4 border-t border-line pt-8 md:grid-cols-[14rem_1fr]">
+      <!-- Chaque version a son ancre (/nouveautes#v0.4.0) : le titre est le lien à partager. -->
+      <article v-for="v in NOUVEAUTES" :id="`v${v.version}`" :key="v.version" class="mt-12 grid scroll-mt-6 gap-x-10 gap-y-4 border-t border-line pt-8 md:grid-cols-[14rem_1fr]">
         <header>
-          <h2 class="font-display text-2xl font-bold tracking-[-0.01em]">Version {{ v.version }}</h2>
+          <h2 class="font-display text-2xl font-bold tracking-[-0.01em]">
+            <a :href="`#v${v.version}`" class="group inline-flex items-center gap-2 hover:text-accent" title="Lien vers cette version">
+              Version {{ v.version }}
+              <LinkIcon :size="18" class="text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100" aria-hidden="true" />
+            </a>
+          </h2>
           <p class="mt-1 text-sm text-muted"><time :datetime="v.date">{{ date.format(new Date(`${v.date}T00:00:00Z`)) }}</time></p>
         </header>
         <div class="flex max-w-2xl flex-col gap-6">
