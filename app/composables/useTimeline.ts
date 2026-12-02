@@ -115,8 +115,12 @@ function attach(b: Bridge | null) {
   bridge = b
   past.length = future.length = 0
   if (b) {
+    // Pas de `push` avant le premier `pull` : un pont neuf prendrait toute la timeline ouverte pour un ajout.
     if (b.empty()) b.push(toRaw(doc.value))
-    else received()
+    else {
+      if (!b.pull(doc.value)) notice.value = { tone: 'error', text: INVALID }
+      selection.value = null
+    }
     b.undo.clear()
     b.undo.on('stack-item-added', syncHistory)
     b.undo.on('stack-item-popped', syncHistory)
@@ -147,11 +151,12 @@ function received() {
   bridge.push(toRaw(doc.value))
   const item = selectedItem()
   if (!bridge.pull(doc.value)) {
-    notice.value = { tone: 'error', text: 'La session a reçu une timeline invalide : elle n\'est pas affichée.' }
+    notice.value = { tone: 'error', text: INVALID }
     return
   }
   reselect(item && toRaw(item))
 }
+const INVALID = 'La session a reçu une timeline invalide : elle n\'est pas affichée.'
 /** Après une réception, la sélection suit son élément ; supprimé, elle disparaît. */
 function reselect(item: object | null) {
   const s = selection.value
