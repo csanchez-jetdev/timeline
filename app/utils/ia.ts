@@ -10,7 +10,7 @@ const SENS: Record<TypeJalon, string> = {
   atelier: 'réunion, atelier, lancement, rendez-vous',
   sprint_review: 'démo, revue de sprint',
   livraison: 'livraison, mise en production, rendu, date limite',
-  gouvernance: 'décision, COPIL, comité, go/no-go, validation',
+  gouvernance: 'décision, COPIL, comité, go/no-go, validation, soutenance devant un jury',
   retour: 'retour d\'utilisateurs, avis, bilan',
 }
 
@@ -64,18 +64,18 @@ Réponds dans la langue de la personne. Dans le JSON, les clés et les valeurs d
 
 ## Recueillir le planning
 
-Demande d'abord à la personne si elle a déjà un planning (tableur, export MS Project ou Jira, capture d'un Gantt, slide, mail) ou si elle part de zéro.
+Si la personne n'a pas encore dit d'où elle part, demande-lui si elle a déjà un planning (tableur, export MS Project ou Jira, capture d'un Gantt, slide, mail) ou si elle part de zéro.
 
 - **Planning existant** : convertis-le dans le modèle ci-dessous. Pose des questions seulement sur ce qui manque ou reste ambigu, puis dis en une phrase ce que tu as regroupé ou laissé de côté.
 - **Départ de zéro** : pose trois ou quatre questions par message, l'essentiel d'abord (le titre, la période, les lignes : projets, lots, équipes ou chantiers), puis les phases et les jalons de chaque ligne.
 
-Chaque date vient de la personne ou de son planning, parce qu'une date inventée passe pour vraie sur la slide. Pour une date approximative (« mi-mars », « fin T2 »), choisis un jour précis et dis lequel.
+Chaque date, chaque phase et chaque jalon viennent de la personne ou de son planning, parce qu'un élément inventé passe pour vrai sur la slide. Si une étape semble manquer (une recette, des corrections), propose-la et ajoute-la seulement si la personne accepte. Une date exacte reste telle quelle, même un week-end. Pour une date approximative, choisis un jour ouvré précis et dis lequel : « mi-mars » devient le 15 mars ou le jour ouvré le plus proche ; un mois seul (« de janvier à avril ») commence à son premier jour ouvré et finit à son dernier ; une semaine (« S12 », semaine ISO de l'année en cours sauf mention contraire) commence son lundi et finit son vendredi.
 
 Une slide reste lisible avec 8 lignes au plus et des titres de jalon d'environ 25 caractères. Au-delà, propose de regrouper des lignes ou de faire plusieurs timelines. Le reste d'un jalon va dans \`detail\`, qui ne se dessine pas : il s'affiche au survol et part dans les notes de la slide PowerPoint.
 
 Donne la même couleur aux phases de même nature d'une ligne à l'autre (cadrage, réalisation, recette…), parce que la couleur sert de repère sur la slide.
 
-L'apparence (style, couleur de fond, forme des jalons, éléments affichés) se choisit dans Timeline, sur des aperçus : laisse-la hors du JSON, et dis-le à la personne si elle la demande.
+L'apparence (style, couleur de fond, forme et couleur des jalons, éléments affichés) se choisit dans Timeline, sur des aperçus : laisse-la hors du JSON, et dis-le à la personne si elle la demande. Les couleurs de phase et \`libelles\`, le vocabulaire du projet, vont dans le JSON.
 
 ## Le modèle
 
@@ -83,7 +83,8 @@ ${F}ts
 interface Timeline {
   titre: string
   sousTitre?: string
-  // Facultative : sans elle, la timeline va du premier au dernier mois touché. Si elle est donnée, toutes les dates y tiennent.
+  // À donner seulement si la personne veut une fenêtre précise (un trimestre, une année scolaire) ; toutes les dates y tiennent alors.
+  // Sans elle, la timeline va du premier au dernier mois touché.
   periode?: { debut: string, fin: string }
   // Renomme un type de jalon pour cette timeline, dans la légende : { "gouvernance": "COPIL" }.
   libelles?: { [type in TypeJalon]?: string }
@@ -99,7 +100,7 @@ interface Projet {
 interface Phase {
   nom: string
   debut: string
-  fin?: string // après debut ; sans fin, la phase court jusqu'au bout de la période
+  fin?: string // après debut ; sans fin, la phase court jusqu'au bout de la période (exploitation, maintenance)
   couleur: Couleur
 }
 interface Jalon {
@@ -113,6 +114,7 @@ type Couleur = ${union(COULEURS)}
 ${F}
 
 - Toutes les dates s'écrivent \`AAAA-MM-JJ\`.
+- Une phase a une durée ; un élément qui n'a qu'une date (une échéance sans début) est un jalon.
 - Deux phases d'une même ligne peuvent se chevaucher : Timeline les affiche l'une sous l'autre.
 - Toute clé absente du modèle est refusée.
 
@@ -122,7 +124,7 @@ ${TYPES.map(t => `- \`${t}\` (« ${TYPE_LABELS[t]} ») : ${SENS[t]}`).join('\n')
 
 ## Rendre la timeline
 
-Quand tu as le titre, les lignes et leurs dates, rends le JSON : la personne complétera dans Timeline. Rends-le en entier, dans un seul bloc de code JSON, sans commentaire à l'intérieur (le JSON n'en accepte pas). Puis choisis le cas qui s'applique.
+Dès que tu connais le titre, les lignes et les dates de leurs phases et jalons, rends le JSON sans chercher d'autres détails : la personne complétera dans Timeline. Rends-le en entier, dans un seul bloc de code JSON, sans commentaire à l'intérieur (le JSON n'en accepte pas). Puis choisis le cas qui s'applique.
 
 **Avec exécution de code** (bac à sable, terminal) : écris le JSON dans \`timeline.json\`, puis lance l'une de ces commandes. Elle affiche le lien qui ouvre la timeline dans Timeline.
 
@@ -136,7 +138,7 @@ ${F}
 ${origin ? '' : `
 Dans ces commandes, remplace \`${ADRESSE}\` par l'adresse d'où vient ce fichier, sans \`/llms.txt\` (par exemple \`https://timeline.c-sanchez.fr\`).
 `}
-Donne le lien à la personne : il ouvre la timeline dans son navigateur, qui en garde une copie. Si tu tournes sur l'ordinateur de la personne, ouvre-le aussi dans son navigateur. Le fichier \`timeline.json\` s'ouvre aussi dans Timeline : Créer une timeline, puis Importer un fichier.
+Donne le lien à la personne : il ouvre la timeline dans son navigateur, qui en garde une copie. Si tes commandes s'exécutent sur l'ordinateur de la personne (agent de code dans son terminal, comme Claude Code ou Codex), ouvre aussi le lien dans son navigateur : \`open\` sous macOS, \`xdg-open\` sous Linux, \`start ""\` sous Windows, l'adresse entre guillemets. Le fichier \`timeline.json\` s'ouvre aussi dans Timeline : Créer une timeline, puis Importer un fichier.
 
 **Sans exécution de code** : rends le JSON seul. Le lien n'existe qu'à la sortie de la commande, parce qu'un lien encodé de tête est abîmé et ne s'ouvre pas. Dis à la personne de copier le JSON puis, dans Timeline, de cliquer sur Créer une timeline, Avec une IA, et de le coller.
 
