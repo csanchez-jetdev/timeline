@@ -38,7 +38,7 @@ Sans compte, sans installation, et sans serveur qui voie vos données.
 - **Un repère « aujourd'hui »**, une légende, le titre dans l'image : chaque élément s'affiche ou se masque.
 - **Une alerte de lisibilité.** L'éditeur prévient quand un libellé passerait sous 7,5 pt sur la slide.
 - **Six exemples** à ouvrir dans l'éditeur : projet client, projet étudiant, roadmap produit, déménagement, congés d'équipe, vacances en famille.
-- **À plusieurs, en direct.** Un lien « Peut modifier » ou « Lecture seule » fait entrer d'autres personnes dans la timeline ouverte, pour une durée choisie. Chacun voit les modifications des autres aussitôt. La fonction n'apparaît que si l'instance a un [relais](#le-relais-des-sessions-à-plusieurs).
+- **À plusieurs, en direct.** Un lien « Peut modifier » ou « Lecture seule » fait entrer d'autres personnes dans la timeline ouverte, pour une durée choisie. Chacun voit aussitôt les modifications des autres, leur pointeur et leur sélection, sous le nom qu'ils ont choisi. La fonction n'apparaît que si l'instance a un [relais](#le-relais-des-sessions-à-plusieurs).
 - **Avec une IA.** ChatGPT, Claude, Le Chat ou un agent de code pose les questions sur le projet ou reprend un planning existant, puis rend la timeline : un JSON à coller, ou un lien qui l'ouvre directement.
 
 ## Captures
