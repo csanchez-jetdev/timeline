@@ -18,6 +18,11 @@ export const NOUVEAUTES: Version[] = [
   {
     version: '0.5.0',
     date: '2026-12-02',
+    video: {
+      src: '/nouveautes/0.5.0.mp4',
+      poster: '/nouveautes/0.5.0.webp',
+      alt: 'Dans l\'éditeur, les pointeurs nommés de deux invités arrivent sur la timeline et la modifient en même temps. La session démarre depuis Exporter, puis Modifier à plusieurs, qui donne les liens à copier. Deux fenêtres côte à côte montrent chaque modification aussitôt de l\'autre côté. Une modification se chiffre dans le navigateur, passe par le relais qui ne voit que du texte chiffré, et se déchiffre chez chaque invité.',
+    },
     nouveau: [
       'Modifiez une timeline à plusieurs, en direct. Dans Exporter, Modifier à plusieurs crée deux liens, Peut modifier et Lecture seule, valables pour la durée choisie, de 30 minutes à 4 heures.',
       'Chacun voit aussitôt les modifications des autres, leur pointeur et ce qu\'ils ont sélectionné, sous le nom qu\'ils ont choisi.',
