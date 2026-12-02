@@ -38,6 +38,7 @@ Sans compte, sans installation, et sans serveur qui voie vos données.
 - **Un repère « aujourd'hui »**, une légende, le titre dans l'image : chaque élément s'affiche ou se masque.
 - **Une alerte de lisibilité.** L'éditeur prévient quand un libellé passerait sous 7,5 pt sur la slide.
 - **Six exemples** à ouvrir dans l'éditeur : projet client, projet étudiant, roadmap produit, déménagement, congés d'équipe, vacances en famille.
+- **Avec une IA.** ChatGPT, Claude, Le Chat ou un agent de code pose les questions sur le projet ou reprend un planning existant, puis rend la timeline : un JSON à coller, ou un lien qui l'ouvre directement.
 
 ## Captures
 
@@ -66,6 +67,26 @@ Tout tourne dans le navigateur : la mise en page, l'édition, les exports et l'e
 | Garder une version | Un fichier JSON, qui se rouvre, se versionne et se compare. |
 | Transmettre | Un lien qui contient toute la timeline, compressée dans le fragment (`#…`) de l'adresse. Le navigateur n'envoie jamais le fragment au serveur ([RFC 3986, §3.5](https://www.rfc-editor.org/rfc/rfc3986#section-3.5)). Toute personne qui reçoit le lien peut donc lire la timeline. |
 
+## Avec une IA
+
+Le site n'a pas de serveur : une IA ne peut rien lui envoyer. Elle lit les instructions de Timeline, construit la timeline avec vous, et c'est vous qui la rapportez sur le site. Dans **Créer une timeline**, la carte **Avec une IA** guide les trois étapes.
+
+| L'IA… | Elle lit les instructions par… | La timeline arrive sur le site par… |
+|---|---|---|
+| de chat (ChatGPT, Claude, Le Chat, Copilot) | un message court qui pointe vers [`/llms.txt`](https://timeline.c-sanchez.fr/llms.txt), ou les instructions complètes à coller si elle ne lit pas le web | le JSON qu'elle rend, collé dans **Avec une IA** |
+| qui exécute du code (Claude Code, Codex, ChatGPT avec Python) | le même message, ou le skill Claude | un lien `/editeur#json=…` qu'elle fabrique en une commande ; un agent qui tourne sur votre poste l'ouvre dans votre navigateur |
+| qui écrit sur le disque | idem | le fichier `timeline.json`, ouvert avec la carte **Importer un fichier** |
+
+Les instructions suivent l'entretien (l'IA demande le titre, la période, les lignes, puis les phases et les jalons) ou la reprise d'un planning existant (tableur, export MS Project ou Jira, capture de Gantt) : elle ne pose alors que les questions qui manquent. Elle ne fixe aucune date elle-même. Si le site refuse le JSON, son message nomme le champ fautif : copié dans la conversation, il suffit à l'IA pour corriger.
+
+Le **skill Claude** (`timeline-skill.zip`, à télécharger dans **Avec une IA**) contient les mêmes instructions : Claude sait alors faire une timeline sans qu'on lui colle de message. Sur claude.ai : Paramètres, Capacités, Skills. Dans Claude Code :
+
+```sh
+unzip timeline-skill.zip -d ~/.claude/skills/
+```
+
+Les informations du projet passent par l'IA choisie, avec ses propres conditions : pour un planning client, suivez les règles de votre organisation.
+
 ## Détail technique
 
 ### Pile
@@ -78,7 +99,7 @@ Tout tourne dans le navigateur : la mise en page, l'édition, les exports et l'e
 | [`pptxgenjs`](https://gitbrent.github.io/PptxGenJS/) | Export PowerPoint, chargé seulement au moment d'exporter. |
 | [`@lucide/vue`](https://lucide.dev) | Icônes, embarquées dans le build. |
 
-Aucune autre dépendance d'exécution : la validation du fichier, la mise en page, le SVG et l'encodage du lien sont écrits à la main.
+Aucune autre dépendance d'exécution : la validation du fichier, la mise en page, le SVG, l'encodage du lien et l'archive ZIP du skill sont écrits à la main.
 
 ### Une mise en page, trois rendus
 
@@ -86,6 +107,7 @@ Aucune autre dépendance d'exécution : la validation du fichier, la mise en pag
 flowchart LR
   F["Fichier JSON"] --> N
   L["Lien de partage"] --> N
+  I["Lien d'une IA"] --> N
   N["normalizeTimeline()<br>schéma fermé"] --> T["Timeline"]
   T --> Y["layout()<br>fonction pure"]
   Y --> S["Scène de primitives<br>polygones, traits, textes"]
@@ -137,6 +159,12 @@ Forme : `/editeur#t1=<payload>`. La timeline passe par trois étapes :
 
 Pour l'exemple « Refonte du portail client », le fragment `#t1=…` fait 866 caractères. Le format est figé sous le préfixe `t1` : une valeur nouvelle s'ajoute à la fin des listes, une clé facultative peut s'ajouter, et tout changement de forme ouvrirait `t2` en gardant le décodeur `t1`. Un lien reste une entrée non fiable : il repasse par la même validation qu'un fichier, et la décompression s'arrête au-delà de 1 Mo.
 
+Le lien qu'écrit une IA, `/editeur#json=<payload>`, saute la forme compacte : c'est le JSON du fichier, compressé en `deflate-raw` puis encodé en base64url, ce qu'une commande d'une ligne produit.
+
+```sh
+node -e "console.log('https://timeline.c-sanchez.fr/editeur#json='+require('zlib').deflateRawSync(require('fs').readFileSync('timeline.json')).toString('base64url'))"
+```
+
 ### Arborescence
 
 ```
@@ -154,8 +182,10 @@ app/
     ├── nouveautes.ts     le journal des nouveautés, une entrée par version
     ├── share.ts          encodage du lien de partage
     ├── store.ts          les timelines gardées dans le navigateur
+    ├── ia.ts             les instructions pour une IA, llms.txt et le skill Claude
     └── exemples.ts       les exemples des pages publiques
-scripts/check.ts          contrôles du modèle, de la mise en page, des nouveautés, du lien et du stockage
+server/routes/llms.txt.ts /llms.txt, prérendu en fichier statique
+scripts/check.ts          contrôles du modèle, de la mise en page, des nouveautés, du lien, des instructions pour une IA et du stockage
 ```
 
 Les modules de `app/utils` s'importent entre eux par chemin relatif, sans auto-import : ils s'exécutent aussi hors de Nuxt, ce qui permet à `scripts/check.ts` de tourner sans navigateur.
@@ -176,7 +206,7 @@ pnpm dev          # http://localhost:3000
 | `pnpm dev` | Serveur de développement. |
 | `pnpm generate` | Site statique dans `.output/public`. |
 | `pnpm preview` | Sert le build localement. |
-| `pnpm check` | Contrôles sans navigateur : modèle, contrastes de chaque style, mise en page, journal des nouveautés, aller-retour du lien, stockage. |
+| `pnpm check` | Contrôles sans navigateur : modèle, contrastes de chaque style, mise en page, journal des nouveautés, aller-retour du lien, instructions pour une IA et skill, stockage. |
 
 ### Héberger votre instance
 

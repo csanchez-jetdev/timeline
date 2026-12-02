@@ -16,10 +16,14 @@
  * Dates en jours depuis `r` (début de la période), énumérations en indices.
  * `p` présent seulement si la timeline fixe sa période. Une clé facultative
  * s'ajoute sans changer de préfixe : le décodeur ignore son absence.
+ *
+ * Le lien écrit par une IA : `#json=<payload>`, le JSON du fichier tel quel, puis
+ * deflate-raw et base64url. Une commande d'une ligne le produit, sans forme compacte.
  */
 import { bounds, COULEURS, FORMES, fromDay, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay, type TypeJalon, TYPES } from './timeline.ts'
 
 export const HASH_PREFIX = '#t1='
+export const JSON_PREFIX = '#json='
 // Une timeline réelle se déplie en quelques dizaines de Ko : au-delà, c'est une bombe.
 const MAX_JSON_BYTES = 1 << 20
 
@@ -98,7 +102,8 @@ export async function encodeTimeline(t: Timeline): Promise<string> {
   return toBase64url(await through(json, new CompressionStream('deflate-raw')))
 }
 
-export async function decodeTimeline(payload: string): Promise<Timeline> {
+/** `readable` : le payload d'un lien `#json=`, le JSON du fichier sans forme compacte. */
+export async function decodeTimeline(payload: string, readable = false): Promise<Timeline> {
   let compact: unknown
   try {
     if (!/^[\w-]+$/.test(payload)) throw new Error('base64url attendu')
@@ -110,7 +115,7 @@ export async function decodeTimeline(payload: string): Promise<Timeline> {
     throw new TimelineError('lien illisible : il a peut-être été coupé en le copiant')
   }
   try {
-    return unpack(compact)
+    return readable ? normalizeTimeline(compact) : unpack(compact)
   }
   catch (err) {
     if (err instanceof TimelineError) throw new TimelineError(`lien invalide : ${err.message}`)

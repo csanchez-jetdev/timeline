@@ -10,9 +10,28 @@ export interface Version {
   nouveau?: string[]
   ameliore?: string[]
   corrige?: string[]
+  /** Une courte vidéo de la version, servie depuis `public/` ; `alt` la décrit pour qui ne la voit pas. */
+  video?: { src: string, poster: string, alt: string }
 }
 
 export const NOUVEAUTES: Version[] = [
+  {
+    version: '0.4.0',
+    date: '2026-12-02',
+    video: {
+      src: '/nouveautes/0.4.0.mp4',
+      poster: '/nouveautes/0.4.0.webp',
+      alt: 'Un planning en tableur, avec des semaines et des dates approximatives, devient une timeline. Une IA demande les dates qui manquent et rend le JSON, collé dans Nouvelle timeline. Un agent de code donne un lien qui ouvre la timeline dans l\'éditeur.',
+    },
+    nouveau: [
+      'Créez une timeline avec une IA. Dans Nouvelle timeline, choisissez Avec une IA et copiez le message proposé dans ChatGPT, Claude, Le Chat ou une autre IA : elle vous pose ses questions ou reprend votre planning existant, puis vous rend un JSON à coller.',
+      'Une IA qui exécute du code vous donne aussi un lien qui ouvre directement la timeline dans l\'éditeur.',
+      'Avec Claude, un skill à télécharger lui apprend à faire vos timelines, sans copier de message. Les instructions pour une IA sont aussi publiées à l\'adresse /llms.txt.',
+    ],
+    ameliore: [
+      'L\'assistant de création importe un fichier JSON de Timeline, ou rendu par une IA. Si le fichier contient une erreur, le message nomme le champ à corriger.',
+    ],
+  },
   {
     version: '0.3.0',
     date: '2026-11-29',

@@ -6,15 +6,18 @@
  * Sort en erreur au premier contrôle qui rate.
  */
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { layout, SLIDE_WIDTH } from '../app/utils/layout.ts'
-import { decodeTimeline, encodeTimeline, HASH_PREFIX } from '../app/utils/share.ts'
+import { deflateRawSync, crc32 as zlibCrc32 } from 'node:zlib'
+import { EXEMPLE_IA, instructions, llmsTxt, SKILL_DESCRIPTION, skillZip } from '../app/utils/ia.ts'
+import { decodeTimeline, encodeTimeline, HASH_PREFIX, JSON_PREFIX } from '../app/utils/share.ts'
 import { contrast } from '../app/utils/styles.ts'
 import { create, DRAFT_KEY, list, load, migrate, remove, save } from '../app/utils/store.ts'
 import { sameRef } from '../app/utils/svg.ts'
 import { EXEMPLE, EXEMPLES } from '../app/utils/exemples.ts'
 import { NOUVEAUTES } from '../app/utils/nouveautes.ts'
 import pkg from '../package.json' with { type: 'json' }
-import { bounds, fromDay, isDate, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay } from '../app/utils/timeline.ts'
+import { bounds, COULEURS, fromDay, isDate, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay, TYPES } from '../app/utils/timeline.ts'
 
 const clone = <T>(v: T): T => structuredClone(v)
 const TODAY = '2026-11-25'
@@ -202,6 +205,7 @@ console.log('mise en page : ok')
     assert.ok(isDate(v.date), `${v.version} : date invalide`)
     assert.ok(i === 0 || NOUVEAUTES[i - 1]!.date >= v.date, `${v.version} : les versions vont de la plus récente à la plus ancienne`)
     assert.ok(v.nouveau?.length || v.ameliore?.length || v.corrige?.length, `${v.version} : entrée vide`)
+    if (v.video) for (const f of [v.video.src, v.video.poster]) assert.ok(existsSync(`public${f}`), `${v.version} : ${f} absent de public/`)
   }
   console.log('nouveautés : ok')
 }
@@ -219,6 +223,39 @@ console.log('mise en page : ok')
     await assert.rejects(decodeTimeline(bad), TimelineError)
   }
   console.log(`lien : ok (exemple ${HASH_PREFIX.length + payload.length} caractères, ${grand.projets.length} projets ${(await encodeTimeline(grand)).length})`)
+
+  // Le lien d'une IA : produit par la commande Node des instructions, il rend le fichier tel quel.
+  const json = (t: Timeline) => deflateRawSync(Buffer.from(JSON.stringify(t, null, 2))).toString('base64url')
+  for (const t of [EXEMPLE, complet, vide]) assert.deepEqual(await decodeTimeline(json(t), true), t)
+  await assert.rejects(decodeTimeline(json(EXEMPLE).slice(0, -20), true), TimelineError)
+  await assert.rejects(decodeTimeline(deflateRawSync(Buffer.from('{"titre": 1}')).toString('base64url'), true), /lien invalide : titre/)
+  console.log(`lien d'une IA : ok (exemple ${JSON_PREFIX.length + json(EXEMPLE).length} caractères)`)
+}
+
+// Ce qu'une IA lit : l'exemple passe la validation, chaque valeur fermée est nommée, les
+// commandes visent le site, le skill tient dans les limites de claude.ai et son ZIP se relit.
+{
+  const texte = instructions('https://exemple.fr')
+  assert.deepEqual(normalizeTimeline(JSON.parse(/```json\n([\s\S]*?)\n```/.exec(texte)![1]!)), EXEMPLE_IA)
+  for (const v of [...TYPES, ...COULEURS]) assert.ok(texte.includes(`"${v}"`), `${v} absent des instructions`)
+  assert.equal(texte.match(/'https:\/\/exemple\.fr\/editeur#json='/g)?.length, 2)
+  assert.ok(llmsTxt().startsWith('# Timeline\n\n> ') && llmsTxt().includes('\'ADRESSE_DU_SITE/editeur#json=\''))
+  assert.ok(SKILL_DESCRIPTION.length <= 200, 'description du skill : 200 caractères au plus')
+  assert.ok(!/: | #/.test(SKILL_DESCRIPTION), 'description du skill : un texte YAML sans guillemets')
+  const bytes = new Uint8Array(await skillZip('https://exemple.fr').arrayBuffer())
+  const view = new DataView(bytes.buffer)
+  const entries: Record<string, string> = {}
+  for (let i = 0; view.getUint32(i, true) === 0x04034B50;) {
+    const size = view.getUint32(i + 18, true)
+    const n = view.getUint16(i + 26, true)
+    const data = bytes.subarray(i + 30 + n, i + 30 + n + size)
+    assert.equal(view.getUint32(i + 14, true), zlibCrc32(data))
+    entries[new TextDecoder().decode(bytes.subarray(i + 30, i + 30 + n))] = new TextDecoder().decode(data)
+    i += 30 + n + size
+  }
+  assert.deepEqual(Object.keys(entries), ['timeline/', 'timeline/SKILL.md'])
+  assert.ok(entries['timeline/SKILL.md']!.startsWith(`---\nname: timeline\ndescription: ${SKILL_DESCRIPTION}\n---\n`))
+  console.log(`ia : ok (instructions ${texte.length} caractères, skill ${bytes.length} octets)`)
 }
 
 // Le stockage du navigateur : l'ancien brouillon est repris tel quel, un index illisible
