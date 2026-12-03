@@ -3,6 +3,7 @@
  * qui l'y renvoie, `/llms.txt` et le skill Claude. Une seule source : les listes
  * fermées viennent du schéma (timeline.ts), l'exemple passe la validation (check.ts).
  */
+import { EXEMPLES } from './exemples.ts'
 import { COULEURS, type Timeline, TYPE_LABELS, type TypeJalon, TYPES } from './timeline.ts'
 
 /** Ce que recouvre chaque type de jalon, pour classer les jalons d'un planning existant. */
@@ -158,12 +159,22 @@ ${F}
 export const messageCourt = (origin: string) =>
   `Aide-moi à créer la timeline de mon projet avec Timeline. Lis d'abord ses instructions : ${origin}/llms.txt`
 
-/** `/llms.txt` (llmstxt.org) : un titre, un résumé en citation, puis les instructions. */
+/**
+ * `/llms.txt` (llmstxt.org) : un titre, un résumé en citation, les instructions, puis
+ * les pages en liens Markdown relatifs (le contrôle Lighthouse exige au moins un lien).
+ */
 export const llmsTxt = () => `# Timeline
 
 > Éditeur de timelines de projet qui tiennent sur une slide : projets en lignes, phases, jalons datés, export PowerPoint, Google Slides et PNG. Tout tourne dans le navigateur, sans compte. Ce fichier dit à une IA comment construire une timeline avec une personne et l'ouvrir dans l'outil.
 
-${instructions(null)}`
+${instructions(null)}
+## Pages du site
+
+- [Accueil](/) : présentation de l'outil
+- [Éditeur](/editeur) : crée une timeline ou importe un fichier JSON
+${EXEMPLES.map(e => `- [${e.titre}](/exemples/${e.slug}) : exemple pour ${e.public.toLowerCase()}`).join('\n')}
+- [Nouveautés](/nouveautes) : journal des versions
+`
 
 /** La description du skill : 200 caractères au plus, la limite de claude.ai. */
 export const SKILL_DESCRIPTION = 'Crée une timeline de projet (phases, jalons, slide) pour l\'outil Timeline, par entretien ou à partir d\'un planning existant, et rend le JSON et le lien qui l\'ouvre. Pour planning, frise, roadmap.'
