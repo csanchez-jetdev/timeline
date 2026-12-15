@@ -12,6 +12,8 @@ ARG NUXT_PUBLIC_RYBBIT_SITE_ID
 ARG NUXT_PUBLIC_RYBBIT_HOST=https://app.rybbit.io
 # Les sessions à plusieurs passent par le relais (relay/) : sans son adresse, elles n'apparaissent pas.
 ARG NUXT_PUBLIC_COLLAB_URL
+# L'adresse publique du site, écrite dans /sitemap.xml.
+ARG NUXT_SITE_URL
 RUN pnpm install --frozen-lockfile && pnpm generate
 
 FROM caddy:2-alpine

@@ -201,7 +201,7 @@ app/
     ├── store.ts          les timelines gardées dans le navigateur
     ├── ia.ts             les instructions pour une IA, llms.txt et le skill Claude
     └── exemples.ts       les exemples des pages publiques
-server/routes/llms.txt.ts /llms.txt, prérendu en fichier statique
+server/routes/            /llms.txt et /sitemap.xml, prérendus en fichiers statiques
 relay/                    le relais WebSocket des sessions, son image et ses contrôles
 scripts/check.ts          contrôles du modèle, de la mise en page, des nouveautés, du lien, des instructions pour une IA, du stockage et des sessions
 ```
@@ -245,6 +245,8 @@ docker compose up -d --build    # construit l'image depuis les sources
 L'image construit le site avec `pnpm generate`, puis le sert avec [Caddy](https://caddyserver.com) sous un utilisateur non privilégié. Elle ne garde aucune donnée : les timelines restent dans le navigateur, sans volume à monter. Pour le HTTPS, placez-la derrière votre reverse proxy. Les étiquettes suivent les versions (`0.3.0`, `0.3`) et `latest` désigne la dernière.
 
 Sans Docker, le contenu de `.output/public` se sert depuis n'importe quel hébergement statique.
+
+La sitemap (`/sitemap.xml`) contient des adresses absolues : passez celle de votre instance dans `NUXT_SITE_URL` au moment du `pnpm generate`, ou en argument de build de l'image.
 
 La mesure d'audience ([Rybbit](https://rybbit.com), sans cookie) reste désactivée tant qu'aucun identifiant de site n'est fourni au moment du `pnpm generate` (variables `NUXT_PUBLIC_RYBBIT_SITE_ID` et, pour une instance auto-hébergée, `NUXT_PUBLIC_RYBBIT_HOST`). L'image publiée n'en contient pas ; pour l'activer, construisez la vôtre en passant ces variables en arguments de build :
 

@@ -10,8 +10,9 @@ export default defineNuxtConfig({
   // dans le navigateur : la timeline ne quitte jamais le poste, le lien la
   // porte dans son fragment. La liste des timelines lit le stockage du navigateur.
   routeRules: { '/editeur': { ssr: false }, '/timelines': { ssr: false } },
-  nitro: { prerender: { routes: ['/', '/editeur', '/timelines', '/nouveautes', '/llms.txt', ...EXEMPLES.map(e => `/exemples/${e.slug}`)] } },
+  nitro: { prerender: { routes: ['/', '/editeur', '/timelines', '/nouveautes', '/llms.txt', '/sitemap.xml', ...EXEMPLES.map(e => `/exemples/${e.slug}`)] } },
   runtimeConfig: {
+    siteUrl: 'https://timeline.c-sanchez.fr', // NUXT_SITE_URL : l'adresse du site, pour la sitemap
     public: {
       rybbitSiteId: '', // NUXT_PUBLIC_RYBBIT_SITE_ID
       rybbitHost: 'https://app.rybbit.io', // NUXT_PUBLIC_RYBBIT_HOST
