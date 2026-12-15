@@ -16,6 +16,18 @@ export interface Version {
 
 export const NOUVEAUTES: Version[] = [
   {
+    version: '0.6.0',
+    date: '2026-12-15',
+    nouveau: [
+      'Affichez ou masquez la date d\'un seul jalon, avec la case Afficher la date de ses propriétés. Dans les réglages, Dates sous les jalons reste la règle pour tous les autres.',
+      'Affichez l\'année sur chaque mois, avec la case Année sur chaque mois des réglages. Sur une longue période, elle passe sous le nom du mois.',
+    ],
+    ameliore: [
+      'Les mois abrégés se lisent sans hésiter : JUIL. au lieu de JUI., SEPT. au lieu de SEP.',
+      'Une adresse qui n\'existe pas, ou une erreur, affiche une page qui vous ramène à l\'accueil.',
+    ],
+  },
+  {
     version: '0.5.0',
     date: '2026-12-02',
     video: {
