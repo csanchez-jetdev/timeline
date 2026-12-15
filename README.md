@@ -183,6 +183,7 @@ Le protocole n'a pas encore eu de relecture cryptographique indépendante.
 
 ```
 app/
+├── error.vue             la page d'erreur, écrite au build dans 404.html et 500.html
 ├── pages/                accueil, éditeur, mes timelines, pages d'exemple, nouveautés
 ├── components/           canevas, panneau de propriétés, export, aperçu de slide…
 ├── composables/
@@ -244,7 +245,7 @@ docker compose up -d --build    # construit l'image depuis les sources
 
 L'image construit le site avec `pnpm generate`, puis le sert avec [Caddy](https://caddyserver.com) sous un utilisateur non privilégié. Elle ne garde aucune donnée : les timelines restent dans le navigateur, sans volume à monter. Pour le HTTPS, placez-la derrière votre reverse proxy. Les étiquettes suivent les versions (`0.3.0`, `0.3`) et `latest` désigne la dernière.
 
-Sans Docker, le contenu de `.output/public` se sert depuis n'importe quel hébergement statique.
+Sans Docker, le contenu de `.output/public` se sert depuis n'importe quel hébergement statique. Faites-lui renvoyer `404.html` pour une adresse inconnue et `500.html` pour une erreur du serveur, comme le fait l'image Docker.
 
 La sitemap (`/sitemap.xml`) contient des adresses absolues : passez celle de votre instance dans `NUXT_SITE_URL` au moment du `pnpm generate`, ou en argument de build de l'image.
 

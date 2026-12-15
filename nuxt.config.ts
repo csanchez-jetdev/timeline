@@ -11,6 +11,8 @@ export default defineNuxtConfig({
   // porte dans son fragment. La liste des timelines lit le stockage du navigateur.
   routeRules: { '/editeur': { ssr: false }, '/timelines': { ssr: false } },
   nitro: { prerender: { routes: ['/', '/editeur', '/timelines', '/nouveautes', '/llms.txt', '/sitemap.xml', ...EXEMPLES.map(e => `/exemples/${e.slug}`)] } },
+  // error.vue rendu au build dans /404.html et /500.html, lisible sans JavaScript.
+  experimental: { prerenderErrorPages: [404, 500] },
   runtimeConfig: {
     siteUrl: 'https://timeline.c-sanchez.fr', // NUXT_SITE_URL : l'adresse du site, pour la sitemap
     public: {
