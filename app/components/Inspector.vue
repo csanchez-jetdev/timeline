@@ -302,6 +302,7 @@ function icon(k: TypeJalon, forme: Forme = looks.value[k].forme) {
             <label class="check"><input type="checkbox" name="affichage.legende" :checked="show.legende" @change="setShow('legende', ($event.target as HTMLInputElement).checked)"> Légende</label>
             <label class="check"><input type="checkbox" name="affichage.dates" :checked="show.dates" @change="setShow('dates', ($event.target as HTMLInputElement).checked)"> <span>Dates sous les jalons <span class="hint block">Règle par défaut, modifiable sur chaque jalon.</span></span></label>
             <label class="check"><input type="checkbox" name="affichage.aujourdhui" :checked="show.aujourdhui" @change="setShow('aujourdhui', ($event.target as HTMLInputElement).checked)"> Repère « aujourd'hui »</label>
+            <label class="check"><input type="checkbox" name="affichage.annees" :checked="show.annees" @change="setShow('annees', ($event.target as HTMLInputElement).checked)"> Année sur chaque mois</label>
             <!-- Seulement sur l'échelle au jour : au mois, un week-end n'a pas de colonne. -->
             <label v-if="dayScale(tl.period())" class="check"><input type="checkbox" name="affichage.weekends" :checked="show.weekends" @change="setShow('weekends', ($event.target as HTMLInputElement).checked)"> Week-ends</label>
           </fieldset>

@@ -6,7 +6,7 @@
  * Changer la forme, c'est ouvrir `t2` et garder ce décodeur.
  *
  *   { r: date de référence, t: titre, u?: sous-titre, s?: style, c?: fond,
- *     a?: { a?: aujourd'hui, l?: légende, t?: titre, d?: dates, w?: week-ends },
+ *     a?: { a?: aujourd'hui, l?: légende, t?: titre, d?: dates, w?: week-ends, y?: années },
  *     n?: { <indice du type>: libellé },
  *     m?: { <indice du type>: { c?: couleur, f?: forme } }, p?: fin de période,
  *     l: [{ k?: code, n: nom,
@@ -38,7 +38,7 @@ function pack(t: Timeline) {
     u: t.sousTitre,
     s: t.style && STYLES.indexOf(t.style),
     c: t.fond,
-    a: t.affichage && drop({ a: t.affichage.aujourdhui, l: t.affichage.legende, t: t.affichage.titre, d: t.affichage.dates, w: t.affichage.weekends }),
+    a: t.affichage && drop({ a: t.affichage.aujourdhui, l: t.affichage.legende, t: t.affichage.titre, d: t.affichage.dates, w: t.affichage.weekends, y: t.affichage.annees }),
     n: t.libelles && Object.fromEntries(Object.entries(t.libelles).map(([k, v]) => [TYPES.indexOf(k as TypeJalon), v])),
     m: t.marques && Object.fromEntries(Object.entries(t.marques).map(([k, v]) => [TYPES.indexOf(k as TypeJalon), drop({ c: v.couleur && COULEURS.indexOf(v.couleur), f: v.forme && FORMES.indexOf(v.forme) })])),
     p: t.periode && day(t.periode.fin),
@@ -60,7 +60,7 @@ function unpack(c: any): Timeline {
     sousTitre: c.u,
     style: at(STYLES, c.s),
     fond: c.c,
-    affichage: c.a === undefined ? undefined : { aujourdhui: c.a.a, legende: c.a.l, titre: c.a.t, dates: c.a.d, weekends: c.a.w },
+    affichage: c.a === undefined ? undefined : { aujourdhui: c.a.a, legende: c.a.l, titre: c.a.t, dates: c.a.d, weekends: c.a.w, annees: c.a.y },
     libelles: c.n === undefined ? undefined : Object.fromEntries(Object.entries(c.n).map(([i, v]) => [at(TYPES, Number(i)), v])),
     marques: c.m === undefined ? undefined : Object.fromEntries(Object.entries(c.m).map(([i, v]: [string, any]) => [at(TYPES, Number(i)), { couleur: at(COULEURS, v?.c), forme: at(FORMES, v?.f) }])),
     periode: c.p === undefined ? undefined : { debut: c.r, fin: date(c.p) },

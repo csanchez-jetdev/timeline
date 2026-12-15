@@ -23,7 +23,7 @@ export interface Periode { debut: string, fin: string }
 /** Le dessin d'un type de jalon ; une clé absente garde celui du style. */
 export interface Marque { couleur?: Couleur, forme?: Forme }
 /** Ce que l'image montre en plus ou en moins ; une clé absente prend sa valeur dans AFFICHAGE. */
-export interface Affichage { aujourdhui?: boolean, legende?: boolean, titre?: boolean, dates?: boolean, weekends?: boolean }
+export interface Affichage { aujourdhui?: boolean, legende?: boolean, titre?: boolean, dates?: boolean, weekends?: boolean, annees?: boolean }
 export interface Timeline {
   titre: string
   sousTitre?: string
@@ -39,8 +39,8 @@ export interface Timeline {
   projets: Projet[]
 }
 
-/** `weekends` : sur l'échelle au jour, les samedis et dimanches gardent leur colonne. */
-export const AFFICHAGE: Required<Affichage> = { aujourdhui: false, legende: true, titre: false, dates: true, weekends: true }
+/** `weekends` : sur l'échelle au jour, les samedis et dimanches gardent leur colonne. `annees` : l'année sur chaque mois de l'axe. */
+export const AFFICHAGE: Required<Affichage> = { aujourdhui: false, legende: true, titre: false, dates: true, weekends: true, annees: false }
 
 // Les clés ne changent jamais (fichiers et liens existants) ; seuls les libellés changent.
 export const TYPE_LABELS: Record<TypeJalon, string> = {

@@ -60,6 +60,7 @@ const LEFT = 200
 const FONT = 15, META = 13, LINE = 16, BAND_H = 26, TRACK_GAP = 10, HALF = 12, GAP = 7, PAD = 6, LANE_GAP = 6
 const TITLE_MAX = 150, MERGE_DAYS = 3, DAY_MS = 864e5
 const MONTH_NAMES = ['JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN', 'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE']
+const MONTH_SHORT = ['JANV.', 'FÉVR.', 'MARS', 'AVR.', 'MAI', 'JUIN', 'JUIL.', 'AOÛT', 'SEPT.', 'OCT.', 'NOV.', 'DÉC.']
 type Side = 'below' | 'above'
 type Anchor = 'middle' | 'start' | 'end'
 const LANES: [Side, number][] = [['below', 0], ['above', 0], ['below', 1], ['above', 1], ['below', 2], ['above', 2]]
@@ -156,7 +157,7 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
   const widths = days.map(s => (hide && weekend(s) ? 0 : (X1 - X0) / (daily ? visible : months.length * +endOfMonth(s).slice(8))))
   const edges = [X0]
   for (const w of widths) edges.push(edges.at(-1)! + w)
-  const HEADER_H = daily ? 58 : 40, MONTH_ROW = 31
+  const MONTH_ROW = 31
 
   const x = (s: string, f = 0.5) => {
     const i = toDay(s) - first
@@ -337,20 +338,35 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
   const rowGround = (pi: number) => (grid === 'zebre' && pi % 2 === 0 ? c.rule : background)
 
   // En-tête des mois : nom complet s'il tient, sinon abrégé ; l'année sur le premier mois et sur
-  // chaque janvier quand la période change d'année.
-  // Au jour, les mois passent au-dessus des numéros des jours.
-  if (grid === 'cases' || grid === 'zebre') texts.push(text(LEFT / 2, HEADER_H / 2 + 6, 'PROJETS', { size: 15, weight: 700, color: c.teal, family: fonts.display, anchor: 'middle' }))
+  // chaque janvier quand la période change d'année, ou sur chaque mois si la timeline le demande.
   const multiYear = months[0]!.y !== months.at(-1)!.y
-  months.forEach(({ y, m }, i) => {
+  const heads = months.map(({ y, m }, i) => {
     const start = `${y}-${pad(m)}-01`
     const xs = x(start > days[0]! ? start : days[0]!, 0)
     const xe = x(endOfMonth(start) < days.at(-1)! ? endOfMonth(start) : days.at(-1)!, 1)
     const fits = (s: string) => textWidth(s, 700, 14, fonts.display) <= xe - xs - 8
-    const name = MONTH_NAMES[m - 1]!
-    const short = [name, `${name.slice(0, 3)}.`, name[0]!].find(fits) ?? ''
-    const label = multiYear && (i === 0 || m === 1) && fits(`${short} ${y}`) ? `${short} ${y}` : short
-    texts.push(text((xs + xe) / 2, daily ? 22 : 26, label, { size: 14, weight: 700, color: c.ink, family: fonts.display, anchor: 'middle' }))
+    const names = [MONTH_NAMES[m - 1]!, MONTH_SHORT[m - 1]!]
+    const short = [...names, names[0]![0]!].find(fits) ?? ''
+    const turn = i === 0 || m === 1
+    return {
+      cx: (xs + xe) / 2,
+      short,
+      label: multiYear && turn && fits(`${short} ${y}`) ? `${short} ${y}` : short,
+      dated: names.map(n => `${n} ${y}`).find(fits),
+      year: turn || fits(String(y)) ? String(y) : '',
+    }
   })
+  // Au mois, dès qu'un seul mois n'a pas la place de son année à côté de son nom, elle passe dessous
+  // pour tous ; si elle n'y tient pas non plus, elle reste sous le premier mois et sous chaque janvier.
+  const yearBelow = show.annees && !daily && heads.some(h => !h.dated)
+  // Au jour, les mois passent au-dessus des numéros des jours.
+  const HEADER_H = daily ? 58 : yearBelow ? 56 : 40
+  if (grid === 'cases' || grid === 'zebre') texts.push(text(LEFT / 2, HEADER_H / 2 + 6, 'PROJETS', { size: 15, weight: 700, color: c.teal, family: fonts.display, anchor: 'middle' }))
+  for (const h of heads) {
+    const label = yearBelow ? h.short : (show.annees && h.dated) || h.label
+    texts.push(text(h.cx, daily ? 22 : yearBelow ? 24 : 26, label, { size: 14, weight: 700, color: c.ink, family: fonts.display, anchor: 'middle' }))
+    if (yearBelow && h.year) texts.push(text(h.cx, 43, h.year, { size: META, weight: 400, color: c.muted, family: fonts.display, anchor: 'middle' }))
+  }
   if (daily) days.forEach((s, i) => { if (widths[i]) texts.push(text(x(s), 46, String(+s.slice(8, 10)), { size: 13, weight: 400, color: c.muted })) })
 
   let top = HEADER_H

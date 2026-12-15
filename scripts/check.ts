@@ -25,7 +25,7 @@ import { bounds, COULEURS, fromDay, isDate, normalizeTimeline, STYLES, type Time
 const clone = <T>(v: T): T => structuredClone(v)
 const TODAY = '2026-11-25'
 // Toutes les options à la fois : fond sombre, titre dans l'image, dates masquées, repère du jour.
-const complet: Timeline = { ...clone(EXEMPLE), sousTitre: 'Comité du 25/11', fond: '#1f2d5c', affichage: { aujourdhui: true, titre: true, dates: false, weekends: false }, libelles: { gouvernance: 'COPIL', sprint_review: 'Sprint review' }, marques: { atelier: { forme: 'triangle' }, gouvernance: { couleur: 'bleu', forme: 'etoile' }, livraison: { forme: 'carre' }, retour: { couleur: 'violet' } } }
+const complet: Timeline = { ...clone(EXEMPLE), sousTitre: 'Comité du 25/11', fond: '#1f2d5c', affichage: { aujourdhui: true, titre: true, dates: false, weekends: false, annees: true }, libelles: { gouvernance: 'COPIL', sprint_review: 'Sprint review' }, marques: { atelier: { forme: 'triangle' }, gouvernance: { couleur: 'bleu', forme: 'etoile' }, livraison: { forme: 'carre' }, retour: { couleur: 'violet' } } }
 // Un jalon affiche sa date malgré la règle, un autre porte la même valeur qu'elle.
 Object.assign(complet.projets[0]!.jalons[0]!, { afficherDate: true })
 Object.assign(complet.projets[0]!.jalons[1]!, { afficherDate: false })
@@ -47,7 +47,7 @@ for (const e of EXEMPLES) assert.deepEqual(normalizeTimeline(clone(e.timeline)),
 }
 assert.deepEqual(normalizeTimeline(clone(complet)), complet)
 rejects({ fond: 'bleu', projets: [] }, 'fond : couleur attendue (#rrggbb)')
-rejects({ affichage: { legend: false }, projets: [] }, 'affichage > legend : champ inconnu (attendus : aujourdhui, legende, titre, dates, weekends)')
+rejects({ affichage: { legend: false }, projets: [] }, 'affichage > legend : champ inconnu (attendus : aujourdhui, legende, titre, dates, weekends, annees)')
 rejects({ affichage: { dates: 'non' }, projets: [] }, 'affichage > dates : vrai ou faux attendu')
 assert.equal(normalizeTimeline({ affichage: {}, projets: [] }).affichage, undefined)
 rejects({ libelles: { jalon: 'X' }, projets: [] }, 'libelles > jalon : champ inconnu (attendus : atelier, sprint_review, livraison, gouvernance, retour)')
@@ -177,6 +177,22 @@ for (const [name, t] of cas) for (const style of STYLES) {
   // Une période faite d'un seul week-end garde ses deux colonnes.
   const samedi = layout({ ...ouvres, periode: { debut: '2026-12-26', fin: '2026-12-27' }, projets: [] }, { measure })
   assert.ok(samedi.x('2026-12-26', 1) > samedi.x('2026-12-26', 0))
+}
+// L'année sur chaque mois : à côté du nom, abrégé s'il le faut ; dès qu'un mois manque de place, sous tous les noms.
+{
+  const entete = (debut: string, fin: string, annees = true) => {
+    const l = layout({ titre: '', periode: { debut, fin }, affichage: { annees }, projets: [] }, { measure, style: 'frise' })
+    return l.scene.flatMap(p => (p.t === 'text' ? p.lines.map(s => s.text) : [])).filter(s => /[A-Z]|\d{4}/.test(s))
+  }
+  assert.deepEqual(entete('2026-09-01', '2026-12-31'), ['SEPTEMBRE 2026', 'OCTOBRE 2026', 'NOVEMBRE 2026', 'DÉCEMBRE 2026'])
+  assert.deepEqual(entete('2026-09-01', '2026-12-31', false), ['SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'])
+  assert.deepEqual(entete('2026-12-21', '2027-01-06'), ['DÉCEMBRE 2026', 'JANVIER 2027'])
+  const an = entete('2026-07-01', '2027-06-30')
+  assert.ok(an.length === 12 && an.every(s => / 202[67]$/.test(s)) && an.includes('SEPT. 2026'), an.join(' | '))
+  const deuxAns = entete('2026-07-01', '2028-06-30')
+  assert.deepEqual(['2026', '2027', '2028'].map(y => deuxAns.filter(s => s === y).length), [6, 12, 6], deuxAns.join(' | '))
+  assert.ok(deuxAns.includes('JUIN') && deuxAns.includes('JUIL.') && !deuxAns.some(s => / 20/.test(s)), deuxAns.join(' | '))
+  assert.deepEqual(entete('2026-07-01', '2030-06-30').filter(s => /^20/.test(s)), ['2026', '2027', '2028', '2029', '2030'])
 }
 // Dates masquées : un jalon sans titre n'a plus de libellé, donc plus de trait.
 {
