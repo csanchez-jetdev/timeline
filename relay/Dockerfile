@@ -8,11 +8,12 @@ RUN npm install --global pnpm@12
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY relay/package.json relay/
-RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter timeline-relay
+# `install --filter` installerait aussi les dépendances du site, à la racine du dépôt.
+RUN pnpm --filter timeline-relay deploy --prod --ignore-scripts /relay
 
 FROM node:24-slim
 WORKDIR /app
-COPY --from=build /app /app
+COPY --from=build /relay relay/
 COPY relay/server.ts relay/
 USER node
 EXPOSE 8787
