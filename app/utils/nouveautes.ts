@@ -16,6 +16,13 @@ export interface Version {
 
 export const NOUVEAUTES: Version[] = [
   {
+    version: '0.6.1',
+    date: '2026-12-15',
+    ameliore: [
+      'Les bibliothèques dont dépend Timeline sont à jour, correctifs de sécurité compris.',
+    ],
+  },
+  {
     version: '0.6.0',
     date: '2026-12-15',
     nouveau: [
