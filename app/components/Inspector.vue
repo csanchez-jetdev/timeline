@@ -65,6 +65,10 @@ function setShow(key: keyof Affichage, value: boolean) {
   })
 }
 
+// La date d'un jalon suit la règle de la timeline, sauf exception. La case remise à la valeur de la règle retire l'exception.
+const dateShown = computed(() => jalon.value?.afficherDate ?? show.value.dates)
+const setDateShown = (v?: boolean) => tl.change(() => { jalon.value!.afficherDate = v === show.value.dates ? undefined : v })
+
 // Fonds testés d'abord ; une couleur libre peut avaler une couleur de phase.
 const FONDS = [
   { value: '#ffffff', label: 'Blanc' },
@@ -172,6 +176,11 @@ function icon(k: TypeJalon, forme: Forme = looks.value[k].forme) {
               <option v-for="t in TYPES" :key="t" :value="t">{{ typeLabel(doc, t) }}</option>
             </select>
           </label>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="check"><input type="checkbox" name="afficher_date" aria-describedby="regle-date" :checked="dateShown" @change="setDateShown(($event.target as HTMLInputElement).checked)"> Afficher la date</label>
+          <p id="regle-date" class="hint">{{ jalon.afficherDate === undefined ? `Règle de la timeline : dates ${show.dates ? 'affichées' : 'masquées'}.` : 'Propre à ce jalon.' }}</p>
+          <button v-if="jalon.afficherDate !== undefined" class="btn btn-quiet -ml-2 h-7 self-start px-2 text-xs" type="button" @click="setDateShown()">Revenir à la règle</button>
         </div>
         <label class="field">Détail <span class="hint">Visible au survol et dans les notes du PowerPoint.</span>
           <textarea rows="3" name="detail" :value="jalon.detail ?? ''" @focus="tl.beginTyping" @input="tl.typed(() => { jalon!.detail = value($event) || undefined })" />
@@ -291,7 +300,7 @@ function icon(k: TypeJalon, forme: Forme = looks.value[k].forme) {
             <legend class="mb-1.5">Dans l'image</legend>
             <label class="check"><input type="checkbox" name="affichage.titre" :checked="show.titre" @change="setShow('titre', ($event.target as HTMLInputElement).checked)"> Titre et sous-titre en haut</label>
             <label class="check"><input type="checkbox" name="affichage.legende" :checked="show.legende" @change="setShow('legende', ($event.target as HTMLInputElement).checked)"> Légende</label>
-            <label class="check"><input type="checkbox" name="affichage.dates" :checked="show.dates" @change="setShow('dates', ($event.target as HTMLInputElement).checked)"> Dates sous les jalons</label>
+            <label class="check"><input type="checkbox" name="affichage.dates" :checked="show.dates" @change="setShow('dates', ($event.target as HTMLInputElement).checked)"> <span>Dates sous les jalons <span class="hint block">Règle par défaut, modifiable sur chaque jalon.</span></span></label>
             <label class="check"><input type="checkbox" name="affichage.aujourdhui" :checked="show.aujourdhui" @change="setShow('aujourdhui', ($event.target as HTMLInputElement).checked)"> Repère « aujourd'hui »</label>
             <!-- Seulement sur l'échelle au jour : au mois, un week-end n'a pas de colonne. -->
             <label v-if="dayScale(tl.period())" class="check"><input type="checkbox" name="affichage.weekends" :checked="show.weekends" @change="setShow('weekends', ($event.target as HTMLInputElement).checked)"> Week-ends</label>

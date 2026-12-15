@@ -15,7 +15,8 @@ export type Couleur = (typeof COULEURS)[number]
 export type Style = (typeof STYLES)[number]
 export type Forme = (typeof FORMES)[number]
 
-export interface Jalon { date: string, type: TypeJalon, titre?: string, detail?: string }
+/** `afficherDate` : l'exception de ce jalon à `affichage.dates` ; absente, il suit cette règle. */
+export interface Jalon { date: string, type: TypeJalon, titre?: string, detail?: string, afficherDate?: boolean }
 export interface Phase { nom: string, debut: string, fin?: string, couleur: Couleur }
 export interface Projet { code?: string, nom: string, phases: Phase[], jalons: Jalon[] }
 export interface Periode { debut: string, fin: string }
@@ -186,12 +187,13 @@ export function normalizeTimeline(raw: unknown, { live = false } = {}): Timeline
     })
     const jalons = list(p.jalons, [...pp, 'jalons']).map((jv, ji): Jalon => {
       const jp = [...pp, item('jalons', ji)]
-      const j = obj(jv, jp, ['date', 'type', 'titre', 'detail'])
+      const j = obj(jv, jp, ['date', 'type', 'titre', 'detail', 'afficherDate'])
       return clean({
         date: date(j.date, [...jp, 'date']),
         type: oneOf(j.type, TYPES, 'atelier', [...jp, 'type']),
         titre: text(j.titre, [...jp, 'titre']),
         detail: text(j.detail, [...jp, 'detail']),
+        afficherDate: bool(j.afficherDate, [...jp, 'afficherDate']),
       })
     })
     const projet = clean({ code: text(p.code, [...pp, 'code']), nom: text(p.nom, [...pp, 'nom']) ?? 'Sans nom', phases, jalons })

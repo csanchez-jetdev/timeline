@@ -11,7 +11,7 @@
  *     m?: { <indice du type>: { c?: couleur, f?: forme } }, p?: fin de période,
  *     l: [{ k?: code, n: nom,
  *           f?: [{ n: nom, d: début, e?: fin, c: couleur }],
- *           j?: [{ d: date, y: type, t?: titre, x?: détail }] }] }
+ *           j?: [{ d: date, y: type, t?: titre, x?: détail, v?: date affichée }] }] }
  *
  * Dates en jours depuis `r` (début de la période), énumérations en indices.
  * `p` présent seulement si la timeline fixe sa période. Une clé facultative
@@ -46,7 +46,7 @@ function pack(t: Timeline) {
       k: p.code,
       n: p.nom,
       f: p.phases.map(f => drop({ n: f.nom, d: day(f.debut), e: f.fin && day(f.fin), c: COULEURS.indexOf(f.couleur) })),
-      j: p.jalons.map(j => drop({ d: day(j.date), y: TYPES.indexOf(j.type), t: j.titre, x: j.detail })),
+      j: p.jalons.map(j => drop({ d: day(j.date), y: TYPES.indexOf(j.type), t: j.titre, x: j.detail, v: j.afficherDate })),
     })),
   })
 }
@@ -68,7 +68,7 @@ function unpack(c: any): Timeline {
       code: p.k,
       nom: p.n,
       phases: (p.f ?? []).map((f: any) => ({ nom: f.n, debut: date(f.d), fin: f.e === undefined ? undefined : date(f.e), couleur: at(COULEURS, f.c) })),
-      jalons: (p.j ?? []).map((j: any) => ({ date: date(j.d), type: at(TYPES, j.y), titre: j.t, detail: j.x })),
+      jalons: (p.j ?? []).map((j: any) => ({ date: date(j.d), type: at(TYPES, j.y), titre: j.t, detail: j.x, afficherDate: j.v })),
     })),
   })
 }

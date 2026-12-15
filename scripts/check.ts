@@ -26,6 +26,9 @@ const clone = <T>(v: T): T => structuredClone(v)
 const TODAY = '2026-11-25'
 // Toutes les options à la fois : fond sombre, titre dans l'image, dates masquées, repère du jour.
 const complet: Timeline = { ...clone(EXEMPLE), sousTitre: 'Comité du 25/11', fond: '#1f2d5c', affichage: { aujourdhui: true, titre: true, dates: false, weekends: false }, libelles: { gouvernance: 'COPIL', sprint_review: 'Sprint review' }, marques: { atelier: { forme: 'triangle' }, gouvernance: { couleur: 'bleu', forme: 'etoile' }, livraison: { forme: 'carre' }, retour: { couleur: 'violet' } } }
+// Un jalon affiche sa date malgré la règle, un autre porte la même valeur qu'elle.
+Object.assign(complet.projets[0]!.jalons[0]!, { afficherDate: true })
+Object.assign(complet.projets[0]!.jalons[1]!, { afficherDate: false })
 const rejects = (raw: unknown, expected: string) =>
   assert.throws(() => normalizeTimeline(raw), (e: unknown) => e instanceof TimelineError && e.message === expected, expected)
 
@@ -38,7 +41,7 @@ for (const e of EXEMPLES) assert.deepEqual(normalizeTimeline(clone(e.timeline)),
   t.projets[2].jalons[1].date = '2027-12-01'
   rejects(t, 'projets[2] (Migration des données) : le 01/12/2027 sort de la période, à élargir')
   t.projets[2].jalons[1] = { date: '2026-12-07', titel: 'faute' }
-  rejects(t, 'projets[2] (Migration des données) > jalons[1] > titel : champ inconnu (attendus : date, type, titre, detail)')
+  rejects(t, 'projets[2] (Migration des données) > jalons[1] > titel : champ inconnu (attendus : date, type, titre, detail, afficherDate)')
   rejects({ projets: [{ nom: 'A', phases: [{ nom: 'X', debut: '2026-01-01', couleur: 'rouge' }] }] },
     'projets[0] (A) > phases[0] > couleur : valeur inconnue (attendues : bleu, orange, vert, violet, gris, vert_clair)')
 }
@@ -181,6 +184,16 @@ for (const [name, t] of cas) for (const style of STYLES) {
   delete t.projets[0]!.jalons[0]!.titre
   const traits = (dates: boolean) => layout({ ...t, affichage: { dates } }, { measure }).scene.filter(p => p.t === 'line' && p.width === 1.3).length
   assert.equal(traits(true) - traits(false), 1)
+}
+// L'exception d'un jalon l'emporte sur la règle de la timeline, dans les deux sens ; sa date reste au survol.
+for (const dates of [true, false]) {
+  const t: Timeline = { ...clone(EXEMPLE), affichage: { dates } }
+  const ecrites = () => layout(t, { measure }).scene.flatMap(p => (p.t === 'text' && p.tip ? p.lines.filter(l => l.weight === 400) : [])).length
+  const survol = () => layout(t, { measure }).scene.flatMap(p => (p.t === 'text' && p.tip ? [p.tip] : []))
+  const [avant, tips] = [ecrites(), survol()]
+  t.projets[0]!.jalons[0]!.afficherDate = !dates
+  assert.equal(ecrites() - avant, dates ? -1 : 1)
+  assert.deepEqual(survol(), tips)
 }
 // Les phases en parallèle : celles qui se chevauchent s'empilent sous la première piste, un relais le
 // jour même reste sur sa piste, les jalons gardent l'axe de la première piste.
@@ -357,6 +370,13 @@ console.log('mise en page : ok')
     b.doc.projets[2]!.nom = 'Dernier'
     exchange(a, b)
     assert.deepEqual(b.doc.projets.map(p => p.nom), [p1, p0, 'Dernier'])
+    // L'exception d'un jalon passe à l'autre, et son retrait aussi.
+    a.doc.projets[0]!.jalons[0]!.afficherDate = false
+    exchange(a, b)
+    assert.equal(b.doc.projets[0]!.jalons[0]!.afficherDate, false)
+    b.doc.projets[0]!.jalons[0]!.afficherDate = undefined
+    exchange(a, b)
+    assert.ok(!('afficherDate' in a.doc.projets[0]!.jalons[0]!))
     // Rien de changé, rien d'envoyé.
     let updates = 0
     a.ydoc.on('update', () => updates++)

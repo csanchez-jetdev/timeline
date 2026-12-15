@@ -202,7 +202,7 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
       lx: g.jalons.reduce((sum, j) => sum + x(j.date), 0) / g.jalons.length,
       lines: g.jalons.flatMap(j => [
         ...(j.titre ? wrap(j.titre, TITLE_MAX).map(t => ({ t, w: 700, s: FONT })) : []),
-        ...(show.dates ? [{ t: (PREFIX[j.type] ?? '') + ddmm(j.date), w: 400, s: META }] : []),
+        ...(j.afficherDate ?? show.dates ? [{ t: (PREFIX[j.type] ?? '') + ddmm(j.date), w: 400, s: META }] : []),
       ]),
       tip: g.jalons.map(j => [(PREFIX[j.type] ?? '') + ddmm(j.date), j.titre, j.detail].filter(Boolean).join(' : ')).join('\n'),
     }))
