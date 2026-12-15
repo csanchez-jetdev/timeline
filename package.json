@@ -13,12 +13,15 @@
   },
   "dependencies": {
     "@lucide/vue": "1.80.0",
-    "@nuxt/fonts": "^1.2.0",
+    "@nuxt/fonts": "^1.2.2",
     "@tailwindcss/vite": "^4.3.5",
-    "nuxt": "^4.7.0",
+    "nuxt": "^4.7.1",
     "pptxgenjs": "^4.0.1",
     "tailwindcss": "^4.3.5",
-    "vue": "^3.5.46",
+    "vue": "^3.5.47",
     "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@nuxt/devtools": "^4.3.0"
   }
 }
