@@ -7,14 +7,15 @@ import type { Timeline } from '~/utils/timeline'
  * Une timeline en lecture seule, rendue par le même moteur que l'éditeur. La mesure
  * du texte passe par un canvas : le rendu se fait dans le navigateur, et le serveur
  * réserve la place avec une mesure approchée pour que la page ne saute pas.
+ * `width` : la largeur de mise en page ; plus petite que celle de la slide, les textes grossissent.
  */
-const props = defineProps<{ timeline: Timeline, reveal?: boolean }>()
+const props = defineProps<{ timeline: Timeline, reveal?: boolean, width?: number }>()
 const tl = useTimeline()
 onMounted(() => tl.loadFonts())
-const approx = layout(props.timeline, { measure: (s, w, size) => s.length * size * (w >= 600 ? 0.56 : 0.5) })
+const approx = layout(props.timeline, { width: props.width, measure: (s, w, size) => s.length * size * (w >= 600 ? 0.56 : 0.5) })
 const l = computed(() => {
   void tl.fontsTick.value
-  return layout(props.timeline, { measure: tl.measure, today: tl.today })
+  return layout(props.timeline, { width: props.width, measure: tl.measure, today: tl.today })
 })
 </script>
 
