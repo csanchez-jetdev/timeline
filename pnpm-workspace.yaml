@@ -4,3 +4,9 @@ allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - '@lucide/vue@1.80.0'
+# Failles corrigées dans des versions majeures que les paquets parents n'acceptent pas encore
+# (@mapbox/node-pre-gyp, readdir-glob, pptxgenjs). Une règle se retire quand son parent les accepte.
+overrides:
+  'tar@^7': ^8.0.2
+  'minimatch@^10': ^11.0.8
+  'image-size@^1': ^2.0.3
