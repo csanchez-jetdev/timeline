@@ -92,7 +92,13 @@ paralleles.projets[0]!.phases.push(
   { nom: 'Accompagnement', debut: '2026-11-02', fin: '2027-01-29', couleur: 'violet' },
   { nom: 'Formation', debut: '2027-01-29', fin: '2027-03-31', couleur: 'vert' },
 )
-const cas: [string, Timeline][] = [...EXEMPLES.map((e): [string, Timeline] => [e.slug, e.timeline]), ['complet', complet], ['conges-sombre', congesSombre], ['paralleles', paralleles]]
+// Deux phases d'une semaine aux noms trop longs pour leur flèche : l'une sur la première piste, l'autre en parallèle.
+const nomsLongs = clone(EXEMPLE)
+nomsLongs.projets[1]!.phases.push(
+  { nom: 'Étude de faisabilité technique', debut: '2026-09-14', fin: '2026-09-18', couleur: 'gris' },
+  { nom: 'Revue de sécurité applicative', debut: '2026-11-09', fin: '2026-11-13', couleur: 'violet' },
+)
+const cas: [string, Timeline][] = [...EXEMPLES.map((e): [string, Timeline] => [e.slug, e.timeline]), ['complet', complet], ['conges-sombre', congesSombre], ['paralleles', paralleles], ['noms-longs', nomsLongs]]
 for (const [name, t] of cas) for (const style of STYLES) {
   for (const width of [SLIDE_WIDTH, SLIDE_WIDTH * 2]) {
     const l = layout(t, { measure, style, width, today: TODAY })
@@ -112,15 +118,18 @@ for (const [name, t] of cas) for (const style of STYLES) {
         if (p.halo) assert.equal(p.halo, ground, `${where} : halo de « ${line.text} » d'une autre couleur que le fond`)
       }
     }
-    // Une boîte par libellé de jalon, dans l'ordre de leurs traits.
-    const labels = l.scene.flatMap((p) => {
-      if (p.t !== 'text' || !p.tip) return []
+    // Une boîte par libellé de jalon, dans l'ordre de leurs traits, puis une par nom de phase posé hors de sa flèche.
+    const box = (p: Extract<typeof l.scene[number], { t: 'text' }>) => {
       const w = Math.max(...p.lines.map(line => measure(line.text, line.weight, line.size)))
       const left = p.anchor === 'middle' ? p.x - w / 2 : p.anchor === 'start' ? p.x : p.x - w
-      return [{ left, right: left + w, top: p.lines[0]!.y - 12.5, bottom: p.lines.at(-1)!.y + 3.5 }]
-    })
+      return { left, right: left + w, top: p.lines[0]!.y - 12.5, bottom: p.lines.at(-1)!.y + 3.5 }
+    }
     const stems = l.scene.filter(p => p.t === 'line' && p.width === 1.3) as { x1: number, y1: number, y2: number }[]
-    assert.equal(labels.length, stems.length, `${where} : un trait par libellé`)
+    assert.equal(l.scene.filter(p => p.t === 'text' && p.tip).length, stems.length, `${where} : un trait par libellé`)
+    const labels = [
+      ...l.scene.flatMap(p => (p.t === 'text' && p.tip ? [box(p)] : [])),
+      ...l.scene.flatMap(p => (p.t === 'text' && p.halo && p.ref?.kind === 'phase' ? [box(p)] : [])),
+    ]
     labels.forEach((a, i) => labels.slice(i + 1).forEach((b) => {
       assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${where} : libellés qui se chevauchent`)
     }))
@@ -230,6 +239,20 @@ for (const style of ['frise', 'gantt'] as const) {
   const sans = layout(EXEMPLE, { measure, style })
   const h = (r: { top: number, bottom: number }) => r.bottom - r.top
   assert.deepEqual(l.rows.map(h), sans.rows.map((r, i) => h(r) + (i ? 0 : 36)), `${style} : seule la ligne du projet grandit, d'une piste`)
+}
+// Un nom de phase trop long pour sa flèche passe hors de la bande, aligné sur le début de la phase :
+// au-dessus pour la première piste, en dessous pour la dernière.
+for (const style of STYLES) for (const width of [SLIDE_WIDTH, SLIDE_WIDTH * 2]) {
+  const l = layout(nomsLongs, { measure, style, width })
+  const row = l.rows[1]!
+  for (const [index, side] of [[2, 'above'], [3, 'below']] as const) {
+    const where = `noms-longs ${style} ${width} phase ${index}`
+    const p = l.scene.find(q => q.t === 'text' && sameRef(q.ref, { projet: 1, kind: 'phase', index }))
+    assert.ok(p?.t === 'text' && p.halo, `${where} : nom absent, ou dans la flèche`)
+    assert.equal(p.x, l.x(nomsLongs.projets[1]!.phases[index]!.debut, 0), `${where} : nom décalé du début de la phase`)
+    const [top, bottom] = [p.lines[0]!.y - 12.5, p.lines[0]!.y + 3.5]
+    assert.ok(side === 'above' ? bottom <= row.bandTop : top >= row.bandBottom, `${where} : nom attendu ${side === 'above' ? 'au-dessus' : 'en dessous'} de la bande`)
+  }
 }
 console.log('mise en page : ok')
 

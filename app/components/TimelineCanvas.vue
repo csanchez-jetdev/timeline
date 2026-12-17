@@ -239,8 +239,10 @@ const inAxis = (x: number) => x >= l.value.x0 && x <= l.value.x1
 // Environ 7 px d'écran pour attraper le bord d'une phase, quel que soit le zoom.
 const edge = () => Math.min(10, 7 / zoom.value)
 
-function phaseMode(ref: Sel, x: number): 'move' | 'start' | 'end' {
+/** Sur son nom, une phase se déplace : posé hors de la flèche, il commence à son bord. */
+function phaseMode(ref: Sel, x: number, target: EventTarget | null): 'move' | 'start' | 'end' {
   const ph = doc.value.projets[ref.projet]!.phases[ref.index]!
+  if ((target as Element | null)?.closest('text')) return 'move'
   if (Math.abs(x - l.value.x(ph.debut, 0)) < edge()) return 'start'
   if (ph.fin && Math.abs(x - l.value.x(ph.fin, 1)) < edge()) return 'end'
   return 'move'
@@ -262,7 +264,7 @@ function down(e: PointerEvent) {
   }
   else if (ref?.kind === 'phase') {
     const ph = doc.value.projets[ref.projet]!.phases[ref.index]!
-    drag = { kind: 'phase', projet: ref.projet, index: ref.index, mode: phaseMode(ref, p.x), x0: p.x, debut0: toDay(ph.debut), fin0: ph.fin ? toDay(ph.fin) : undefined, moved: false }
+    drag = { kind: 'phase', projet: ref.projet, index: ref.index, mode: phaseMode(ref, p.x, e.target), x0: p.x, debut0: toDay(ph.debut), fin0: ph.fin ? toDay(ph.fin) : undefined, moved: false }
   }
   else if (!ref) {
     const row = rowAt(p.y)
@@ -281,7 +283,7 @@ function hover(e: PointerEvent) {
   cursor.value = ref?.kind === 'jalon'
     ? 'grab'
     : ref?.kind === 'phase'
-      ? (phaseMode(ref, p.x) === 'move' ? 'move' : 'ew-resize')
+      ? (phaseMode(ref, p.x, e.target) === 'move' ? 'move' : 'ew-resize')
       : rowAt(p.y) < 0 ? 'default' : inAxis(p.x) && ref?.kind !== 'projet' ? 'crosshair' : 'pointer'
 }
 

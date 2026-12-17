@@ -67,7 +67,8 @@ const LANES: [Side, number][] = [['below', 0], ['above', 0], ['below', 1], ['abo
 
 interface Box { left: number, right: number, anchor: Anchor }
 interface Spot extends Box { side: Side, lane: number, fallback?: boolean }
-interface Group { jalons: (Jalon & { index: number })[], lx: number, lines: { t: string, w: number, s: number }[], tip: string }
+/** Les libellés à placer autour de la bande : ceux des jalons, et les noms de phase qui ne tiennent pas dans leur flèche (`phase`). */
+interface Group { jalons: (Jalon & { index: number })[], lx: number, lines: { t: string, w: number, s: number }[], tip: string, phase?: { index: number, sides: Side[] } }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const time = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))
@@ -212,13 +213,15 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
   // Couloirs gloutons de part et d'autre de la bande, le plus proche d'abord ; dans un couloir le
   // libellé se centre sur son jalon, sinon pend à sa droite, sinon à sa gauche. Un trait ne traverse
   // pas un libellé d'un couloir plus proche, un libellé ne couvre pas le trait d'un couloir plus loin.
+  // Un nom de phase commence au début de sa phase, sans trait, du côté de sa piste ; sans place, il
+  // ouvre un couloir.
   function tryPlace(groups: Group[], aboveFirst: (i: number) => boolean, anchors: Anchor[]) {
     const lanes: Record<Side, Box[][]> = { below: [], above: [] }
     const stems: Record<Side, { x: number, lane: number }[]> = { below: [], above: [] }
     const placed: Spot[] = []
     let fallbacks = 0
     groups.forEach((g, i) => {
-      const w = Math.max(...g.lines.map(l => textWidth(l.t, l.w, l.s))) + 8
+      const w = Math.max(...g.lines.map(l => textWidth(l.t, l.w, l.s, g.phase ? fonts.display : fonts.text))) + 8
       const fit = (start: number, anchor: Anchor): Box => {
         let left = Math.max(LEFT + 4, start)
         let right = left + w
@@ -226,21 +229,27 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
         return { left, right, anchor }
       }
       const byAnchor = { middle: fit(g.lx - w / 2, 'middle'), start: fit(g.lx - 4, 'start'), end: fit(g.lx + 4 - w, 'end') }
-      const positions = anchors.map(a => byAnchor[a])
-      const order = aboveFirst(i) ? LANES.map(([side, k]): [Side, number] => [side === 'above' ? 'below' : 'above', k]) : LANES
+      const positions = g.phase ? [byAnchor.start] : anchors.map(a => byAnchor[a])
+      const order = (aboveFirst(i) ? LANES.map(([side, k]): [Side, number] => [side === 'above' ? 'below' : 'above', k]) : LANES)
+        .filter(([side]) => !g.phase || g.phase.sides.includes(side))
       let spot: Spot | null = null
       place: for (const [side, k] of order) {
         const sideLanes = lanes[side]
         for (let j = 0; j <= k; j++) sideLanes[j] ||= []
-        if (sideLanes.slice(0, k).some(l => l.some(b => g.lx >= b.left - 4 && g.lx <= b.right + 4))) continue
+        if (!g.phase && sideLanes.slice(0, k).some(l => l.some(b => g.lx >= b.left - 4 && g.lx <= b.right + 4))) continue
         for (const pos of positions) {
           if (sideLanes[k]!.some(b => !(pos.right + PAD <= b.left || pos.left >= b.right + PAD))) continue
           if (stems[side].some(s => s.lane > k && s.x >= pos.left - 4 && s.x <= pos.right + 4)) continue
           sideLanes[k]!.push(pos)
-          stems[side].push({ x: g.lx, lane: k })
+          if (!g.phase) stems[side].push({ x: g.lx, lane: k })
           spot = { ...pos, side, lane: k }
           break place
         }
+      }
+      if (!spot && g.phase) {
+        const side = order[0]![0]
+        spot = { ...positions[0]!, side, lane: lanes[side].length }
+        lanes[side].push([positions[0]!])
       }
       if (!spot) {
         fallbacks++
@@ -292,19 +301,17 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
     markPrim(looks[type].forme, cx, cy, half, looks[type].fill, looks[type].stroke, ref)
 
   // Premier emplacement après le début de la phase où son nom ne croise aucun losange, en 14 px puis
-  // 12 px ; sinon juste après la pointe de la flèche, si l'axe y est libre.
-  function phaseText(xs: number, xe: number, label: string, diamonds: number[], phaseRanges: [number, number][]) {
+  // 12 px ; null s'il ne tient pas dans la flèche.
+  function phaseText(xs: number, xe: number, label: string, diamonds: number[]) {
     const clear = (a: number, w: number) => !diamonds.some(d => d + HALF + 3 > a && d - HALF - 3 < a + w)
     for (const size of [14, 12]) {
       const w = textWidth(label, 700, size, fonts.display)
       // Après chaque losange qui gêne le premier emplacement, y compris un losange posé juste avant xs.
       const candidates = [xs + 10, ...diamonds.filter(d => d + HALF + 6 > xs + 10).map(d => d + HALF + 6)]
       const at = candidates.find(a => a + w <= xe - 14 && clear(a, w))
-      if (at !== undefined) return { at, size, outside: false }
+      if (at !== undefined) return { at, size }
     }
-    const size = 13, w = textWidth(label, 700, size, fonts.display), at = xe + 6
-    const free = at + w <= X1 && clear(at, w) && !phaseRanges.some(([a, b]) => b > at && a < at + w)
-    return free ? { at, size, outside: true } : null
+    return null
   }
 
   const bars: Prim[] = [], stemLines: Prim[] = [], marks: Prim[] = [], texts: Prim[] = [], gridLines: Prim[] = []
@@ -372,48 +379,46 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
   let top = HEADER_H
   t.projets.forEach((p, pi) => {
     const name = p.code || p.nom
-    // Sans titre ni date, un jalon n'a pas de libellé : son groupe sort du placement (filtré après
-    // construction pour garder l'index de chaque jalon).
-    const groups = labelGroups(p.jalons).filter(g => g.lines.length)
-    const { spots, offset, extent } = placeLabels(groups, warnings, name)
-    const labelH = projectLabel(p, pi, top)
     // Les jalons restent sur l'axe de la première piste ; les phases en parallèle s'empilent dessous.
     const tracks = phaseTracks(p.phases)
     const trackCount = Math.max(1, ...tracks.map(k => k + 1))
-    const bandTop = top + 8 + extent.above
-    const bandBottom = bandTop + trackCount * BAND_H + (trackCount - 1) * TRACK_GAP, cy = bandTop + BAND_H / 2
     const diamonds = p.jalons.map(j => x(j.date))
     const ground = rowGround(pi)
+    // Le nom d'une phase se pose dans sa forme, après l'encoche du chevron et loin des losanges de la
+    // première piste ; sinon il passe au-dessus ou en dessous de la bande, du côté de sa piste.
+    const shapes = p.phases.map((f, fi) => {
+      const xs = x(f.debut, 0), xe = f.fin ? x(f.fin, 1) : X1
+      const tip = Math.min(14, (xe - xs) / 3)
+      const start = def.phase === 'barre' || def.phase === 'bloc' ? xs + 4 : def.phase === 'chevron' ? xs + tip : xs
+      return { xs, xe, tip, inside: phaseText(start, xe, f.nom, tracks[fi] ? [] : diamonds) }
+    })
+    const sides = (k: number): Side[] => trackCount === 1 || (k && k < trackCount - 1) ? ['below', 'above'] : k ? ['below'] : ['above']
+    const outside: Group[] = p.phases.flatMap((f, fi) => shapes[fi]!.inside
+      ? []
+      : [{ jalons: [], lx: shapes[fi]!.xs, lines: [{ t: f.nom, w: 700, s: 13 }], tip: '', phase: { index: fi, sides: sides(tracks[fi]!) } }])
+    // Sans titre ni date, un jalon n'a pas de libellé : son groupe sort du placement (filtré après
+    // construction pour garder l'index de chaque jalon).
+    const groups = [...labelGroups(p.jalons).filter(g => g.lines.length), ...outside].sort((a, b) => a.lx - b.lx)
+    const { spots, offset, extent } = placeLabels(groups, warnings, name)
+    const labelH = projectLabel(p, pi, top)
+    const bandTop = top + 8 + extent.above
+    const bandBottom = bandTop + trackCount * BAND_H + (trackCount - 1) * TRACK_GAP, cy = bandTop + BAND_H / 2
 
     bars.push({ t: 'line', x1: X0, y1: cy, x2: X1, y2: cy, stroke: c.stem, width: 1.5 })
-    const phaseRanges = p.phases.map((f): [number, number] => [x(f.debut, 0), f.fin ? x(f.fin, 1) : X1])
     p.phases.forEach((f, fi) => {
-      const [xs, xe] = phaseRanges[fi]!
-      const k = tracks[fi]!
-      const y1 = bandTop + k * (BAND_H + TRACK_GAP), y2 = y1 + BAND_H, ym = y1 + BAND_H / 2
+      const { xs, xe, tip, inside } = shapes[fi]!
+      const y1 = bandTop + tracks[fi]! * (BAND_H + TRACK_GAP), y2 = y1 + BAND_H, ym = y1 + BAND_H / 2
       const color = c.phases[f.couleur]
-      const tip = Math.min(14, (xe - xs) / 3)
       const ref: ItemRef = { projet: pi, kind: 'phase', index: fi }
-      let start = xs
       if (def.phase === 'barre' || def.phase === 'bloc') {
         const rx = def.phase === 'barre' ? Math.min(BAND_H / 2, (xe - xs) / 2) : 0
         bars.push({ t: 'rect', x: xs, y: y1, w: xe - xs, h: BAND_H, rx, fill: color, ref })
-        start = xs + 4
       }
       else {
-        // Le chevron ajoute une encoche au début : le nom commence après elle.
         const notch: [number, number][] = def.phase === 'chevron' ? [[xs + tip, ym]] : []
         bars.push({ t: 'poly', points: [[xs, y1], [xe - tip, y1], [xe, ym], [xe - tip, y2], [xs, y2], ...notch], fill: color, ref })
-        start = xs + (notch.length ? tip : 0)
       }
-      // Seule la première piste porte les jalons ; un nom ne déborde que sur sa propre piste.
-      const spot = phaseText(start, xe, f.nom, k ? [] : diamonds, phaseRanges.filter((_, i) => tracks[i] === k))
-      if (!spot) {
-        warnings.push(`${name} : pas de place pour le nom de phase « ${f.nom} »`)
-        return
-      }
-      const fill = !spot.outside ? onColor(f.couleur) : contrast(color, ground) >= 3 ? color : c.ink
-      texts.push(text(spot.at, ym + spot.size * 0.36, f.nom, { size: spot.size, weight: 700, color: fill, family: fonts.display, halo: spot.outside ? ground : undefined, ref }))
+      if (inside) texts.push(text(inside.at, ym + inside.size * 0.36, f.nom, { size: inside.size, weight: 700, color: onColor(f.couleur), family: fonts.display, ref }))
     })
 
     p.jalons.forEach((j, ji) => marks.push(mark(x(j.date), cy, HALF, j.type, { projet: pi, kind: 'jalon', index: ji })))
@@ -422,6 +427,11 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
       const h = g.lines.length * LINE
       const lane = offset[s.side][s.lane]!
       const blockTop = s.side === 'below' ? bandBottom + GAP + lane : bandTop - GAP - lane - h
+      if (g.phase) {
+        const f = p.phases[g.phase.index]!, color = c.phases[f.couleur]
+        texts.push(text(s.left + 4, blockTop + LINE - 3.5, f.nom, { size: 13, weight: 700, color: contrast(color, ground) >= 3 ? color : c.ink, family: fonts.display, halo: ground, ref: { projet: pi, kind: 'phase', index: g.phase.index } }))
+        return
+      }
       const y2 = s.side === 'below' ? blockTop - 2 : blockTop + h + 2
       stemLines.push({ t: 'line', x1: g.lx, y1: cy, x2: g.lx, y2, stroke: c.stem, width: 1.3 })
       const tx = { middle: (s.left + s.right) / 2, start: s.left + 4, end: s.right - 4 }[s.anchor]
