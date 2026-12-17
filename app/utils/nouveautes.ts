@@ -16,6 +16,16 @@ export interface Version {
 
 export const NOUVEAUTES: Version[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-17',
+    nouveau: [
+      'Dupliquez un projet, une phase ou un jalon avec Dupliquer, dans le menu du clic droit, ou avec ⌘D (Ctrl+D sous Windows). La copie d\'un projet se place juste dessous, celle d\'une phase à sa suite, celle d\'un jalon à la même date.',
+    ],
+    ameliore: [
+      'Le nom d\'une phase trop courte pour lui passe au-dessus ou en dessous de la bande, aligné sur le début de la phase, au lieu de disparaître avec une alerte. Saisissez-le pour déplacer la phase.',
+    ],
+  },
+  {
     version: '0.6.1',
     date: '2026-12-15',
     ameliore: [
