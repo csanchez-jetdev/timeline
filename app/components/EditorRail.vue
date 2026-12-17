@@ -57,6 +57,7 @@ const close = (id: string) => document.getElementById(id)?.hidePopover()
       <h2 class="mt-4 mb-2 text-sm font-semibold">Au clavier</h2>
       <dl class="keys grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 text-[13px]">
         <dt><kbd>{{ K.renommer.label }}</kbd> ou <kbd>F2</kbd></dt><dd class="text-muted">renommer la sélection</dd>
+        <dt><kbd>{{ K.dupliquer.label }}</kbd></dt><dd class="text-muted">dupliquer la sélection</dd>
         <dt><kbd>{{ K.supprimer.label }}</kbd></dt><dd class="text-muted">supprimer la sélection</dd>
         <dt><kbd>{{ K.monter.label }}</kbd> <kbd>{{ K.descendre.label }}</kbd></dt><dd class="text-muted">monter ou descendre le projet sélectionné</dd>
         <dt><kbd>{{ K.annuler.label }}</kbd></dt><dd class="text-muted">annuler</dd>

@@ -12,6 +12,7 @@ export const SHORTCUTS = {
   retablir: { label: mac ? '⇧⌘Z' : 'Ctrl+Y', aria: mac ? 'Shift+Meta+Z' : 'Control+Y' },
   supprimer: { label: mac ? '⌫' : 'Suppr', aria: mac ? 'Backspace' : 'Delete' },
   renommer: { label: mac ? '↩' : 'Entrée', aria: 'Enter F2' },
+  dupliquer: { label: mac ? '⌘D' : 'Ctrl+D', aria: mac ? 'Meta+D' : 'Control+D' },
   monter: { label: mac ? '⌥↑' : 'Alt+↑', aria: 'Alt+ArrowUp' },
   descendre: { label: mac ? '⌥↓' : 'Alt+↓', aria: 'Alt+ArrowDown' },
 }

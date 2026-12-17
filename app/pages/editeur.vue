@@ -100,6 +100,8 @@ function keys(e: KeyboardEvent) {
   if (tl.readonly.value && e.key !== 'Escape') return
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) tl.redo(); else tl.undo(); track('raccourci', { touche: e.shiftKey ? 'retablir' : 'annuler' }) }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); tl.redo(); track('raccourci', { touche: 'retablir' }) }
+  // Sans sélection, la touche reste au navigateur (favori).
+  else if (s && mod && e.key.toLowerCase() === 'd') { e.preventDefault(); tl.duplicateSelected(); track('raccourci', { touche: 'dupliquer' }) }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); tl.removeSelected(); track('raccourci', { touche: 'supprimer' }) }
   else if (e.key === 'Escape') { selection.value = null; track('raccourci', { touche: 'echap' }) }
   else if (s && (e.key === 'Enter' || e.key === 'F2') && !el.closest('button, a')) { e.preventDefault(); tl.created.value++; track('raccourci', { touche: 'renommer' }) }

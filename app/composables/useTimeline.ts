@@ -218,6 +218,35 @@ function removeSelected() {
   })
   selection.value = null
 }
+/**
+ * Copie l'élément sélectionné et sélectionne la copie : un projet juste dessous, un jalon
+ * à la même date, une phase à la suite de l'original, même durée (aux mêmes dates si
+ * elle n'a pas de fin ou si la période fixée n'a plus de place).
+ */
+function duplicateSelected() {
+  const s = selection.value
+  if (!s || !selectedItem()) return
+  track('element_duplique', { element: s.kind })
+  const copy = <T>(x: T): T => structuredClone(toRaw(x))
+  change((t) => {
+    const p = t.projets[s.projet]!
+    if (s.kind === 'projet') t.projets.splice(s.projet + 1, 0, { ...copy(p), nom: `${p.nom} (copie)` })
+    else if (s.kind === 'jalon') p.jalons.push(copy(p.jalons[s.index]!))
+    else {
+      const ph = copy(p.phases[s.index]!)
+      if (ph.fin) {
+        const debut = dayAfter(ph.fin)
+        const fin = clampDate(fromDay(toDay(debut) + toDay(ph.fin) - toDay(ph.debut)))
+        if (fin > debut) Object.assign(ph, { debut, fin })
+      }
+      p.phases.push(ph)
+    }
+  })
+  const p = doc.value.projets[s.projet]!
+  selection.value = s.kind === 'projet'
+    ? { kind: 'projet', projet: s.projet + 1, index: s.projet + 1 }
+    : { kind: s.kind, projet: s.projet, index: (s.kind === 'phase' ? p.phases : p.jalons).length - 1 }
+}
 function moveProjet(from: number, delta: number) {
   const to = from + delta
   if (to < 0 || to >= doc.value.projets.length) return
@@ -421,7 +450,7 @@ export function useTimeline() {
   return {
     doc, selection, notice, brokenDraft, current, saved, created, takeFocus, frozenPeriod, zoom, replaced, readonly, canUndo, canRedo, fontsTick, slideLayout, keepCopy,
     measure, today, start, snapshot, change, beginTyping, typed, replace, undo, redo, attach, selectedItem, clampDate, dayAfter,
-    addProjet, addJalon, pushPhase, removeSelected, moveProjet, blank, show, openNew, openId, openHash, openIncoming, openExample, createNew, recent,
+    addProjet, addJalon, pushPhase, removeSelected, duplicateSelected, moveProjet, blank, show, openNew, openId, openHash, openIncoming, openExample, createNew, recent,
     loadFonts, styleThumb, thumb,
     period: () => frozenPeriod.value ?? bounds(doc.value),
   }

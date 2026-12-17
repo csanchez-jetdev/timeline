@@ -6,7 +6,7 @@ export type MenuTarget = { kind: 'element', ref: ItemRef } | { kind: 'row', row:
 </script>
 
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Check, Maximize, Pencil, Plus, Redo2, SlidersHorizontal, Trash2, Undo2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Check, Copy, Maximize, Pencil, Plus, Redo2, SlidersHorizontal, Trash2, Undo2 } from '@lucide/vue'
 import { markPrim } from '~/utils/layout'
 import { SHORTCUTS as K } from '~/utils/keys'
 import { menuKeys, placeAt } from '~/utils/popover'
@@ -88,6 +88,7 @@ function act(action: string, fn: () => void) {
   track('menu_contextuel_action', { action })
 }
 const rename = () => act('renommer', () => { tl.created.value++ })
+const duplicate = () => act('dupliquer', () => tl.duplicateSelected())
 const remove = () => act('supprimer', () => tl.removeSelected())
 const setColor = (c: Couleur) => act('couleur', () => tl.change(() => { phase.value!.couleur = c }))
 const setType = (k: TypeJalon) => act('type', () => tl.change(() => { jalon.value!.type = k }))
@@ -105,6 +106,7 @@ const addProjet = () => act('projet', () => tl.addProjet())
   <div ref="menu" popover="manual" class="menu" role="menu" :aria-label="label" @keydown="menuKeys" @toggle="closed" @contextmenu.prevent>
     <template v-if="item && projet">
       <button class="menu-item" type="button" role="menuitem" :aria-keyshortcuts="K.renommer.aria" @click="rename"><Pencil :size="16" /> Renommer<kbd>{{ K.renommer.label }}</kbd></button>
+      <button class="menu-item" type="button" role="menuitem" :aria-keyshortcuts="K.dupliquer.aria" @click="duplicate"><Copy :size="16" /> Dupliquer<kbd>{{ K.dupliquer.label }}</kbd></button>
 
       <template v-if="phase">
         <div class="mx-1 my-1.5 h-px bg-line" role="separator" />
