@@ -11,9 +11,10 @@ import { type Alignement, ALIGNEMENT_LABELS, ALIGNEMENTS, type Cote, COTE_LABELS
  * La timeline est une page posée sur un fond, à sa taille d'export (1 600 px) :
  * ce qu'on modifie est ce qu'on exporte. Le zoom l'agrandit en entier, texte
  * compris ; molette, deux doigts, glisser le fond ou Espace + glisser la déplacent.
- * Sur la page : clic pour sélectionner, glisser le symbole d'un jalon ou une phase
- * pour changer ses dates, le texte d'un jalon pour placer son libellé (six places
- * aimantées), glisser sur une ligne vide pour dessiner une phase, double-clic sur un
+ * Sur la page : clic pour sélectionner, glisser le symbole d'un jalon, la flèche d'une
+ * phase ou ses bords pour changer ses dates, le texte d'un jalon ou le nom d'une phase
+ * pour le placer (six places aimantées ; une phase y ajoute sa flèche et le jour près), glisser
+ * sur une ligne vide pour dessiner une phase, double-clic sur un
  * élément pour le renommer, ailleurs sur une ligne pour poser un jalon. Sous le
  * dernier projet, une ligne « Ajouter un projet » qui n'existe que dans l'éditeur.
  */
@@ -204,11 +205,11 @@ onBeforeUnmount(() => {
 
 // --- Modifier sur la page ---
 
-/** Une place possible du libellé d'un jalon, et le centre qu'il y prend. */
-interface LabelSpot { cote: Cote, alignement: Alignement, at: [number, number] }
+/** Une place possible du libellé d'un jalon ou du nom d'une phase, et le centre qu'il y prend ; côté absent, dans la flèche. */
+interface LabelSpot { cote?: Cote, alignement: Alignement, at: [number, number] }
 type Drag =
   | { kind: 'jalon', projet: number, index: number, x0: number, moved: boolean }
-  | { kind: 'libelle', projet: number, index: number, x0: number, y0: number, moved: boolean, from?: [number, number], spots?: LabelSpot[] }
+  | { kind: 'libelle', ref: Sel, x0: number, y0: number, moved: boolean, from?: [number, number], spots?: LabelSpot[] }
   | { kind: 'phase', projet: number, index: number, mode: 'move' | 'start' | 'end', x0: number, debut0: number, fin0?: number, moved: boolean }
   | { kind: 'create', projet: number, x0: number, moved: boolean }
 let drag: Drag | null = null
@@ -246,10 +247,9 @@ const edge = () => Math.min(10, 7 / zoom.value)
 
 const onText = (target: EventTarget | null) => !!(target as Element | null)?.closest('text')
 
-/** Sur son nom, une phase se déplace : posé hors de la flèche, il commence à son bord. */
-function phaseMode(ref: Sel, x: number, target: EventTarget | null): 'move' | 'start' | 'end' {
+/** Ce que fait le glisser de la flèche d'une phase : ses bords changent son début ou sa fin, le reste la déplace. */
+function phaseMode(ref: Sel, x: number): 'move' | 'start' | 'end' {
   const ph = doc.value.projets[ref.projet]!.phases[ref.index]!
-  if (onText(target)) return 'move'
   if (Math.abs(x - l.value.x(ph.debut, 0)) < edge()) return 'start'
   if (ph.fin && Math.abs(x - l.value.x(ph.fin, 1)) < edge()) return 'end'
   return 'move'
@@ -266,15 +266,15 @@ function down(e: PointerEvent) {
   pressStart(e, targetAt(e))
   const p = point(e)
   if (ref) selection.value = ref
-  if (ref?.kind === 'jalon' && onText(e.target)) {
-    drag = { kind: 'libelle', projet: ref.projet, index: ref.index, x0: p.x, y0: p.y, moved: false }
+  if ((ref?.kind === 'jalon' || ref?.kind === 'phase') && onText(e.target)) {
+    drag = { kind: 'libelle', ref, x0: p.x, y0: p.y, moved: false }
   }
   else if (ref?.kind === 'jalon') {
     drag = { kind: 'jalon', projet: ref.projet, index: ref.index, x0: p.x, moved: false }
   }
   else if (ref?.kind === 'phase') {
     const ph = doc.value.projets[ref.projet]!.phases[ref.index]!
-    drag = { kind: 'phase', projet: ref.projet, index: ref.index, mode: phaseMode(ref, p.x, e.target), x0: p.x, debut0: toDay(ph.debut), fin0: ph.fin ? toDay(ph.fin) : undefined, moved: false }
+    drag = { kind: 'phase', projet: ref.projet, index: ref.index, mode: phaseMode(ref, p.x), x0: p.x, debut0: toDay(ph.debut), fin0: ph.fin ? toDay(ph.fin) : undefined, moved: false }
   }
   else if (!ref) {
     const row = rowAt(p.y)
@@ -290,11 +290,13 @@ function down(e: PointerEvent) {
 function hover(e: PointerEvent) {
   const ref = refOf(e.target)
   const p = point(e)
-  cursor.value = ref?.kind === 'jalon'
-    ? (onText(e.target) ? 'move' : 'grab')
-    : ref?.kind === 'phase'
-      ? (phaseMode(ref, p.x, e.target) === 'move' ? 'move' : 'ew-resize')
-      : rowAt(p.y) < 0 ? 'default' : inAxis(p.x) && ref?.kind !== 'projet' ? 'crosshair' : 'pointer'
+  cursor.value = (ref?.kind === 'jalon' || ref?.kind === 'phase') && onText(e.target)
+    ? 'move'
+    : ref?.kind === 'jalon'
+      ? 'grab'
+      : ref?.kind === 'phase'
+        ? (phaseMode(ref, p.x) === 'move' ? 'move' : 'ew-resize')
+        : rowAt(p.y) < 0 ? 'default' : inAxis(p.x) && ref?.kind !== 'projet' ? 'crosshair' : 'pointer'
 }
 
 function move(e: PointerEvent) {
@@ -311,8 +313,8 @@ function move(e: PointerEvent) {
       tl.pushPhase(drag.projet, d, tl.dayAfter(d))
     }
     if (drag.kind === 'libelle') {
-      drag.from = labelCenter(l.value, drag)
-      drag.spots = labelSpots(drag)
+      drag.from = labelOf(l.value, drag.ref)?.at
+      drag.spots = labelSpots(drag.ref)
     }
   }
   if (drag.kind === 'libelle') return placeLabel(drag, p, e)
@@ -362,8 +364,8 @@ function up(e: PointerEvent) {
     if (drag.kind === 'create') track('phase_ajoutee', { depuis: 'glisser' })
     else if (drag.kind === 'jalon') track('jalon_deplace')
     else if (drag.kind === 'libelle') {
-      const j = doc.value.projets[drag.projet]!.jalons[drag.index]!
-      if (j.cote && j.alignement) track('libelle_place', { cote: j.cote, alignement: j.alignement })
+      const { cote, alignement, decalage } = itemOf(drag.ref)
+      if (alignement) track('libelle_place', { element: drag.ref.kind, cote: cote ?? 'dedans', alignement, ...(drag.ref.kind === 'phase' && { decalage: decalage ?? 0 }) })
     }
     else track('phase_glissee', { geste: drag.mode })
   }
@@ -373,23 +375,46 @@ function up(e: PointerEvent) {
   if (svg.value?.hasPointerCapture(e.pointerId)) svg.value.releasePointerCapture(e.pointerId)
 }
 
-// --- Le libellé d'un jalon, aimanté ---
+// --- Le libellé d'un jalon ou le nom d'une phase, aimanté ---
 
-/** Le centre du libellé d'un jalon dans une mise en page, en coordonnées de la page. */
-function labelCenter(lay: Layout, ref: { projet: number, index: number }): [number, number] | undefined {
-  const p = lay.scene.find(q => q.t === 'text' && q.tip && sameRef(q.ref, { kind: 'jalon', projet: ref.projet, index: ref.index }))
+interface Placement { cote?: Cote, alignement: Alignement, decalage?: number }
+const itemOf = (ref: Sel): Partial<Placement> => {
+  const p = doc.value.projets[ref.projet]!
+  return ref.kind === 'jalon' ? p.jalons[ref.index]! : p.phases[ref.index]!
+}
+/** La timeline où ce jalon ou cette phase prend cette place. */
+function withPlace(t: Timeline, ref: Sel, place: Placement): Timeline {
+  return {
+    ...t,
+    projets: t.projets.map((p, i) => (i !== ref.projet
+      ? p
+      : ref.kind === 'jalon'
+        ? { ...p, jalons: p.jalons.map((j, k) => (k === ref.index ? { ...j, ...place } : j)) }
+        : { ...p, phases: p.phases.map((f, k) => (k === ref.index ? { ...f, ...place } : f)) })),
+  }
+}
+/**
+ * Le texte d'un jalon ou d'une phase dans une mise en page : son centre, et s'il est dans la flèche
+ * (sans halo). Le centre se mesure depuis le haut de la bande de sa ligne : un libellé sorti au-dessus
+ * peut la faire descendre, et les places se comparent d'une mise en page à l'autre.
+ */
+function labelOf(lay: Layout, ref: Sel): { at: [number, number], inside: boolean } | undefined {
+  const p = lay.scene.find(q => q.t === 'text' && sameRef(q.ref, ref))
   if (p?.t !== 'text') return
   const w = Math.max(...p.lines.map(line => tl.measure(line.text, line.weight, line.size, p.family)))
   const cx = p.anchor === 'middle' ? p.x : p.anchor === 'start' ? p.x + w / 2 : p.x - w / 2
-  return [cx, (p.lines[0]!.y + p.lines.at(-1)!.y) / 2]
+  return { at: [cx, (p.lines[0]!.y + p.lines.at(-1)!.y) / 2 - lay.rows[ref.projet]!.bandTop], inside: !p.halo }
 }
-/** Les six places du libellé : une mise en page par place, une fois par geste. */
-function labelSpots(ref: { projet: number, index: number }): LabelSpot[] {
-  const t = doc.value
-  return COTES.flatMap(cote => ALIGNEMENTS.flatMap((alignement) => {
-    const placed = { ...t, projets: t.projets.map((p, i) => (i !== ref.projet ? p : { ...p, jalons: p.jalons.map((j, k) => (k === ref.index ? { ...j, cote, alignement } : j)) })) }
-    const at = labelCenter(draw(placed), ref)
-    return at ? [{ cote, alignement, at }] : []
+/**
+ * Les places du libellé : au-dessus et en dessous, à gauche, au centre ou à droite ; pour une phase,
+ * aussi dans sa flèche, si son nom y tient, et d'un jour à l'autre entre ces places (`shiftFrom`).
+ * Une mise en page par place, une fois par geste.
+ */
+function labelSpots(ref: Sel): LabelSpot[] {
+  const cotes: (Cote | undefined)[] = ref.kind === 'phase' ? [...COTES, undefined] : [...COTES]
+  return cotes.flatMap(cote => ALIGNEMENTS.flatMap((alignement) => {
+    const label = labelOf(draw(withPlace(doc.value, ref, ref.kind === 'phase' ? { cote, alignement, decalage: undefined } : { cote, alignement })), ref)
+    return label && (cote || label.inside) ? [{ cote, alignement, at: label.at }] : []
   }))
 }
 /** Le libellé saute à la place la plus proche de son centre déplacé avec le pointeur. */
@@ -397,9 +422,22 @@ function placeLabel(d: Extract<Drag, { kind: 'libelle' }>, p: DOMPoint, e: Point
   if (!d.from || !d.spots?.length) return
   const [tx, ty] = [d.from[0] + p.x - d.x0, d.from[1] + p.y - d.y0]
   const best = d.spots.reduce((a, b) => (Math.hypot(b.at[0] - tx, b.at[1] - ty) < Math.hypot(a.at[0] - tx, a.at[1] - ty) ? b : a))
-  const j = doc.value.projets[d.projet]!.jalons[d.index]!
-  if (j.cote !== best.cote || j.alignement !== best.alignement) Object.assign(j, { cote: best.cote, alignement: best.alignement })
-  tip.value = { x: e.clientX + 14, y: e.clientY + 16, text: `${COTE_LABELS[best.cote]}, ${ALIGNEMENT_LABELS[best.alignement].toLowerCase()}` }
+  const item = itemOf(d.ref)
+  const decalage = d.ref.kind === 'phase' ? shiftFrom(best, tx - best.at[0]) : undefined
+  if (item.cote !== best.cote || item.alignement !== best.alignement || item.decalage !== decalage) {
+    Object.assign(item, { cote: best.cote, alignement: best.alignement }, d.ref.kind === 'phase' && { decalage })
+  }
+  const where = best.cote ? COTE_LABELS[best.cote] : 'Dans la flèche'
+  const shift = decalage ? `, décalé de ${Math.abs(decalage)} j vers la ${decalage > 0 ? 'droite' : 'gauche'}` : ''
+  tip.value = { x: e.clientX + 14, y: e.clientY + 16, text: `${where}, ${ALIGNEMENT_LABELS[best.alignement].toLowerCase()}${shift}` }
+}
+/**
+ * Le décalage en jours du nom d'une phase, `r` px à côté de sa place : aimanté sur la place à moins de
+ * 8 px, et nul au-delà des bords de la flèche, où le nom ne va pas.
+ */
+function shiftFrom(spot: LabelSpot, r: number): number | undefined {
+  if (Math.abs(r) < 8 || (!spot.cote && (spot.alignement === 'gauche' ? r < 0 : spot.alignement === 'droite' && r > 0))) return
+  return toDay(l.value.dateAt(spot.at[0] + r)) - toDay(l.value.dateAt(spot.at[0])) || undefined
 }
 
 /**
