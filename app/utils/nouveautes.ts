@@ -16,6 +16,16 @@ export interface Version {
 
 export const NOUVEAUTES: Version[] = [
   {
+    version: '0.8.0',
+    date: '2026-12-17',
+    nouveau: [
+      'Placez vous-même le libellé d\'un jalon : glissez son texte, il se cale sur la place la plus proche, au-dessus ou en dessous de la bande, à gauche, au centre ou à droite de son trait. Les propriétés du jalon offrent les mêmes choix sous Libellé, et Automatique rend le placement à Timeline.',
+    ],
+    ameliore: [
+      'Pour changer la date d\'un jalon, glissez son symbole : glisser son texte place désormais son libellé.',
+    ],
+  },
+  {
     version: '0.7.0',
     date: '2026-12-17',
     nouveau: [
