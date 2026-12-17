@@ -24,7 +24,11 @@ export type Alignement = (typeof ALIGNEMENTS)[number]
  * `cote`, `alignement` : la place de son libellé, par rapport à la bande et à son trait ; une clé absente reste au choix de la mise en page.
  */
 export interface Jalon { date: string, type: TypeJalon, titre?: string, detail?: string, afficherDate?: boolean, cote?: Cote, alignement?: Alignement }
-export interface Phase { nom: string, debut: string, fin?: string, couleur: Couleur }
+/**
+ * `cote`, `alignement` : la place de son nom, par rapport à la bande et à la phase ; côté absent, le nom va dans la flèche s'il y tient.
+ * `decalage` : le nom décalé de ce nombre de jours (négatif : vers la gauche), entier non nul.
+ */
+export interface Phase { nom: string, debut: string, fin?: string, couleur: Couleur, cote?: Cote, alignement?: Alignement, decalage?: number }
 export interface Projet { code?: string, nom: string, phases: Phase[], jalons: Jalon[] }
 export interface Periode { debut: string, fin: string }
 /** Le dessin d'un type de jalon ; une clé absente garde celui du style. */
@@ -193,12 +197,15 @@ export function normalizeTimeline(raw: unknown, { live = false } = {}): Timeline
     const p = obj(pv, pp, ['code', 'nom', 'phases', 'jalons'])
     const phases = list(p.phases, [...pp, 'phases']).map((fv, fi): Phase => {
       const fp = [...pp, item('phases', fi)]
-      const f = obj(fv, fp, ['nom', 'debut', 'fin', 'couleur'])
+      const f = obj(fv, fp, ['nom', 'debut', 'fin', 'couleur', 'cote', 'alignement', 'decalage'])
       const phase = clean({
         nom: text(f.nom, [...fp, 'nom']) ?? 'Phase',
         debut: date(f.debut, [...fp, 'debut']),
         fin: f.fin === undefined || f.fin === null ? undefined : date(f.fin, [...fp, 'fin']),
         couleur: oneOf(f.couleur, COULEURS, 'bleu', [...fp, 'couleur']),
+        cote: f.cote === undefined ? undefined : oneOf(f.cote, COTES, 'bas', [...fp, 'cote']),
+        alignement: f.alignement === undefined ? undefined : oneOf(f.alignement, ALIGNEMENTS, 'gauche', [...fp, 'alignement']),
+        decalage: f.decalage === undefined || f.decalage === 0 ? undefined : Number.isInteger(f.decalage) ? f.decalage as number : fail([...fp, 'decalage'], 'nombre entier de jours attendu'),
       })
       if (phase.fin && phase.debut >= phase.fin) fail(fp, 'debut doit précéder fin')
       return phase

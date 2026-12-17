@@ -20,7 +20,7 @@ import { sameRef } from '../app/utils/svg.ts'
 import { EXEMPLE, EXEMPLES } from '../app/utils/exemples.ts'
 import { NOUVEAUTES } from '../app/utils/nouveautes.ts'
 import pkg from '../package.json' with { type: 'json' }
-import { ALIGNEMENTS, bounds, COTES, COULEURS, fromDay, isDate, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay, TYPES } from '../app/utils/timeline.ts'
+import { type Alignement, ALIGNEMENTS, bounds, type Cote, COTES, COULEURS, fromDay, isDate, normalizeTimeline, type Phase, STYLES, type Timeline, TimelineError, toDay, TYPES } from '../app/utils/timeline.ts'
 
 const clone = <T>(v: T): T => structuredClone(v)
 const TODAY = '2026-11-25'
@@ -30,6 +30,9 @@ const complet: Timeline = { ...clone(EXEMPLE), sousTitre: 'Comité du 25/11', fo
 Object.assign(complet.projets[0]!.jalons[0]!, { afficherDate: true })
 Object.assign(complet.projets[0]!.jalons[1]!, { afficherDate: false })
 Object.assign(complet.projets[0]!.jalons[3]!, { cote: 'haut', alignement: 'droite' })
+// Deux noms de phase placés : l'un centré dans sa flèche, l'autre sous la bande, trois jours avant la fin de sa phase.
+Object.assign(complet.projets[1]!.phases[0]!, { alignement: 'centre' })
+Object.assign(complet.projets[2]!.phases[0]!, { cote: 'bas', alignement: 'droite', decalage: -3 })
 const rejects = (raw: unknown, expected: string) =>
   assert.throws(() => normalizeTimeline(raw), (e: unknown) => e instanceof TimelineError && e.message === expected, expected)
 
@@ -47,6 +50,11 @@ for (const e of EXEMPLES) assert.deepEqual(normalizeTimeline(clone(e.timeline)),
   rejects(t, 'projets[2] (Migration des données) > jalons[1] > cote : valeur inconnue (attendues : haut, bas)')
   rejects({ projets: [{ nom: 'A', phases: [{ nom: 'X', debut: '2026-01-01', couleur: 'rouge' }] }] },
     'projets[0] (A) > phases[0] > couleur : valeur inconnue (attendues : bleu, orange, vert, violet, gris, vert_clair)')
+  rejects({ projets: [{ nom: 'A', phases: [{ nom: 'X', debut: '2026-01-01', cote: 'dedans' }] }] },
+    'projets[0] (A) > phases[0] > cote : valeur inconnue (attendues : haut, bas)')
+  rejects({ projets: [{ nom: 'A', phases: [{ nom: 'X', debut: '2026-01-01', decalage: 1.5 }] }] },
+    'projets[0] (A) > phases[0] > decalage : nombre entier de jours attendu')
+  assert.equal(normalizeTimeline({ projets: [{ nom: 'A', phases: [{ nom: 'X', debut: '2026-01-01', decalage: 0 }] }] }).projets[0]!.phases[0]!.decalage, undefined)
 }
 assert.deepEqual(normalizeTimeline(clone(complet)), complet)
 rejects({ fond: 'bleu', projets: [] }, 'fond : couleur attendue (#rrggbb)')
@@ -101,7 +109,12 @@ nomsLongs.projets[1]!.phases.push(
   { nom: 'Étude de faisabilité technique', debut: '2026-09-14', fin: '2026-09-18', couleur: 'gris' },
   { nom: 'Revue de sécurité applicative', debut: '2026-11-09', fin: '2026-11-13', couleur: 'violet' },
 )
-const cas: [string, Timeline][] = [...EXEMPLES.map((e): [string, Timeline] => [e.slug, e.timeline]), ['complet', complet], ['conges-sombre', congesSombre], ['paralleles', paralleles], ['noms-longs', nomsLongs]]
+// « En attente » prolongé sur le début de « Migration », qui passe sur une seconde piste : son nom placé en
+// dessous se pose contre sa flèche, dans la piste libre ; celui d'« Analyse », au-dessus, sort de la bande.
+const sousSaPhase = clone(EXEMPLE)
+Object.assign(sousSaPhase.projets[2]!.phases[1]!, { debut: '2026-11-10', fin: '2026-12-12', cote: 'bas' })
+Object.assign(sousSaPhase.projets[2]!.phases[0]!, { cote: 'haut', alignement: 'centre' })
+const cas: [string, Timeline][] = [...EXEMPLES.map((e): [string, Timeline] => [e.slug, e.timeline]), ['complet', complet], ['conges-sombre', congesSombre], ['paralleles', paralleles], ['noms-longs', nomsLongs], ['sous-sa-phase', sousSaPhase]]
 for (const [name, t] of cas) for (const style of STYLES) {
   for (const width of [SLIDE_WIDTH, SLIDE_WIDTH * 2]) {
     const l = layout(t, { measure, style, width, today: TODAY })
@@ -282,6 +295,59 @@ for (const style of STYLES) for (const width of [SLIDE_WIDTH, SLIDE_WIDTH * 2]) 
     assert.ok(side === 'above' ? bottom <= row.bandTop : top >= row.bandBottom, `${where} : nom attendu ${side === 'above' ? 'au-dessus' : 'en dessous'} de la bande`)
   }
 }
+// Le nom d'une phase placé à la main (« En attente », sans losange dans sa flèche) : dehors, de chaque
+// côté, sur le début, le milieu ou la fin de la phase ; dedans (côté absent), de gauche à droite dans
+// la flèche ; décalé de quelques jours, à la place qu'il aurait sur la phase décalée d'autant, sans
+// sortir de la flèche ; les clés retirées (undefined, comme le panneau) rendent le placement d'origine.
+{
+  const nom = (cote?: Cote, alignement?: Alignement, decalage?: number, phase: Partial<Phase> = {}) => {
+    const t = clone(EXEMPLE)
+    const f = Object.assign(t.projets[2]!.phases[1]!, { cote, alignement, decalage }, phase)
+    const l = layout(t, { measure })
+    const p = l.scene.find(q => q.t === 'text' && sameRef(q.ref, { projet: 2, kind: 'phase', index: 1 }))
+    assert.ok(p?.t === 'text', 'nom de « En attente » absent')
+    assert.deepEqual(l.warnings, [], `nom ${cote} ${alignement} : avertissements`)
+    const [xs, xe] = [l.x(f.debut, 0), l.x(f.fin!, 1)]
+    return { p, xs, xe, w: measure(f.nom, 700, p.lines[0]!.size), row: l.rows[2]! }
+  }
+  const near = (a: number, b: number, where: string) => assert.ok(Math.abs(a - b) < 1e-6, `${where} : x à ${a}, attendu ${b}`)
+  for (const cote of COTES) for (const alignement of ALIGNEMENTS) {
+    const { p, xs, xe, w, row } = nom(cote, alignement)
+    const where = `nom ${cote} ${alignement}`
+    assert.ok(p.halo, `${where} : resté dans la flèche`)
+    near(p.x, { gauche: xs, centre: (xs + xe - w) / 2, droite: xe - w }[alignement], where)
+    assert.ok(cote === 'haut' ? p.lines[0]!.y + 3.5 <= row.bandTop : p.lines[0]!.y - 12.5 >= row.bandBottom, `${where} : côté`)
+  }
+  const dedans = ALIGNEMENTS.map((alignement) => {
+    const { p, xs, xe, w } = nom(undefined, alignement)
+    assert.ok(!p.halo && p.x >= xs && p.x + w <= xe, `nom dans la flèche ${alignement} : sorti`)
+    return p.x
+  })
+  assert.ok(dedans[0]! < dedans[1]! && dedans[1]! < dedans[2]!, `nom dans la flèche : ${dedans.join(', ')}`)
+  {
+    const { p, xs, xe, w } = nom('bas', 'centre', 5)
+    const t = clone(EXEMPLE).projets[2]!.phases[1]!
+    const l = layout(EXEMPLE, { measure })
+    near(p.x, (l.x(fromDay(toDay(t.debut) + 5), 0) + l.x(fromDay(toDay(t.fin!) + 5), 1) - w) / 2, 'nom décalé de 5 jours')
+    assert.ok(p.x > (xs + xe - w) / 2, 'nom décalé de 5 jours : vers la droite')
+    const decale = nom(undefined, 'gauche', 5).p
+    assert.ok(!decale.halo && decale.x > dedans[0]!, 'nom décalé dans la flèche : vers la droite')
+    const bout = nom(undefined, 'gauche', 300)
+    assert.ok(!bout.p.halo && bout.p.x + bout.w <= bout.xe, 'nom décalé au-delà de la flèche : ramené dedans')
+  }
+  // Placé à la main sur une ligne à deux pistes : contre sa flèche si la piste du dessous est libre à
+  // cet endroit ; sinon (« Migration » et le losange de « Reprise » sous la fin), hors de la bande, mais
+  // au premier couloir, avant les libellés de jalons.
+  {
+    const prolonge = { debut: '2026-11-10', fin: '2026-12-12' }
+    const contre = nom('bas', 'gauche', undefined, prolonge)
+    const top = contre.p.lines[0]!.y - 12.5, arrowBottom = contre.row.bandTop + 26
+    assert.ok(contre.p.halo && top >= arrowBottom && top <= arrowBottom + 4, `nom en dessous à gauche : ${top - arrowBottom} px sous sa flèche`)
+    const { p, row } = nom('bas', 'droite', undefined, prolonge)
+    assert.ok(p.lines[0]!.y - 12.5 >= row.bandBottom && p.lines[0]!.y - 12.5 < row.bandBottom + 10, `nom en dessous à droite : au couloir ${p.lines[0]!.y - 12.5 - row.bandBottom} px sous la bande`)
+  }
+  assert.deepEqual(nom().p, layout(EXEMPLE, { measure }).scene.find(q => q.t === 'text' && sameRef(q.ref, { projet: 2, kind: 'phase', index: 1 })))
+}
 console.log('mise en page : ok')
 
 // Le journal des nouveautés : versions uniques et datées, la plus récente en tête, égale à package.json.
@@ -437,14 +503,18 @@ console.log('mise en page : ok')
     b.doc.projets[2]!.nom = 'Dernier'
     exchange(a, b)
     assert.deepEqual(b.doc.projets.map(p => p.nom), [p1, p0, 'Dernier'])
-    // L'exception d'un jalon et le côté de son libellé passent à l'autre, et leur retrait aussi.
+    // L'exception d'un jalon, le côté de son libellé et l'alignement d'un nom de phase passent à l'autre, et leur retrait aussi.
     Object.assign(a.doc.projets[0]!.jalons[0]!, { afficherDate: false, cote: 'haut' })
+    a.doc.projets[0]!.phases[0]!.alignement = 'centre'
     exchange(a, b)
     assert.equal(b.doc.projets[0]!.jalons[0]!.afficherDate, false)
     assert.equal(b.doc.projets[0]!.jalons[0]!.cote, 'haut')
+    assert.equal(b.doc.projets[0]!.phases[0]!.alignement, 'centre')
     Object.assign(b.doc.projets[0]!.jalons[0]!, { afficherDate: undefined, cote: undefined })
+    b.doc.projets[0]!.phases[0]!.alignement = undefined
     exchange(a, b)
     assert.ok(!('afficherDate' in a.doc.projets[0]!.jalons[0]!) && !('cote' in a.doc.projets[0]!.jalons[0]!))
+    assert.ok(!('alignement' in a.doc.projets[0]!.phases[0]!))
     // Rien de changé, rien d'envoyé.
     let updates = 0
     a.ydoc.on('update', () => updates++)

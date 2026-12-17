@@ -11,7 +11,7 @@
  *     n?: { <indice du type>: libellé },
  *     m?: { <indice du type>: { c?: couleur, f?: forme } }, p?: fin de période,
  *     l: [{ k?: code, n: nom,
- *           f?: [{ n: nom, d: début, e?: fin, c: couleur }],
+ *           f?: [{ n: nom, d: début, e?: fin, c: couleur, h?: côté du nom, a?: alignement du nom, o?: décalage du nom en jours }],
  *           j?: [{ d: date, y: type, t?: titre, x?: détail, v?: date affichée,
  *                  h?: côté du libellé, a?: alignement du libellé }] }] }
  *
@@ -47,7 +47,7 @@ function pack(t: Timeline) {
     l: t.projets.map(p => drop({
       k: p.code,
       n: p.nom,
-      f: p.phases.map(f => drop({ n: f.nom, d: day(f.debut), e: f.fin && day(f.fin), c: COULEURS.indexOf(f.couleur) })),
+      f: p.phases.map(f => drop({ n: f.nom, d: day(f.debut), e: f.fin && day(f.fin), c: COULEURS.indexOf(f.couleur), h: f.cote && COTES.indexOf(f.cote), a: f.alignement && ALIGNEMENTS.indexOf(f.alignement), o: f.decalage })),
       j: p.jalons.map(j => drop({ d: day(j.date), y: TYPES.indexOf(j.type), t: j.titre, x: j.detail, v: j.afficherDate, h: j.cote && COTES.indexOf(j.cote), a: j.alignement && ALIGNEMENTS.indexOf(j.alignement) })),
     })),
   })
@@ -69,7 +69,7 @@ function unpack(c: any): Timeline {
     projets: (c.l ?? []).map((p: any) => ({
       code: p.k,
       nom: p.n,
-      phases: (p.f ?? []).map((f: any) => ({ nom: f.n, debut: date(f.d), fin: f.e === undefined ? undefined : date(f.e), couleur: at(COULEURS, f.c) })),
+      phases: (p.f ?? []).map((f: any) => ({ nom: f.n, debut: date(f.d), fin: f.e === undefined ? undefined : date(f.e), couleur: at(COULEURS, f.c), cote: at(COTES, f.h), alignement: at(ALIGNEMENTS, f.a), decalage: f.o })),
       jalons: (p.j ?? []).map((j: any) => ({ date: date(j.d), type: at(TYPES, j.y), titre: j.t, detail: j.x, afficherDate: j.v, cote: at(COTES, j.h), alignement: at(ALIGNEMENTS, j.a) })),
     })),
   })
