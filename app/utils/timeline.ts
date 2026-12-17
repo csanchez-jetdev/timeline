@@ -9,14 +9,21 @@ export const TYPES = ['atelier', 'sprint_review', 'livraison', 'gouvernance', 'r
 export const COULEURS = ['bleu', 'orange', 'vert', 'violet', 'gris', 'vert_clair'] as const
 export const STYLES = ['tableau', 'frise', 'epure', 'chevrons', 'cahier', 'contraste', 'gantt', 'roadmap'] as const
 export const FORMES = ['losange', 'rond', 'carre', 'triangle', 'etoile'] as const
+export const COTES = ['haut', 'bas'] as const
+export const ALIGNEMENTS = ['gauche', 'centre', 'droite'] as const
 
 export type TypeJalon = (typeof TYPES)[number]
 export type Couleur = (typeof COULEURS)[number]
 export type Style = (typeof STYLES)[number]
 export type Forme = (typeof FORMES)[number]
+export type Cote = (typeof COTES)[number]
+export type Alignement = (typeof ALIGNEMENTS)[number]
 
-/** `afficherDate` : l'exception de ce jalon à `affichage.dates` ; absente, il suit cette règle. */
-export interface Jalon { date: string, type: TypeJalon, titre?: string, detail?: string, afficherDate?: boolean }
+/**
+ * `afficherDate` : l'exception de ce jalon à `affichage.dates` ; absente, il suit cette règle.
+ * `cote`, `alignement` : la place de son libellé, par rapport à la bande et à son trait ; une clé absente reste au choix de la mise en page.
+ */
+export interface Jalon { date: string, type: TypeJalon, titre?: string, detail?: string, afficherDate?: boolean, cote?: Cote, alignement?: Alignement }
 export interface Phase { nom: string, debut: string, fin?: string, couleur: Couleur }
 export interface Projet { code?: string, nom: string, phases: Phase[], jalons: Jalon[] }
 export interface Periode { debut: string, fin: string }
@@ -66,6 +73,17 @@ export const FORME_LABELS: Record<Forme, string> = {
   carre: 'Carré',
   triangle: 'Triangle',
   etoile: 'Étoile',
+}
+
+export const COTE_LABELS: Record<Cote, string> = {
+  haut: 'Au-dessus',
+  bas: 'En dessous',
+}
+
+export const ALIGNEMENT_LABELS: Record<Alignement, string> = {
+  gauche: 'À gauche',
+  centre: 'Centré',
+  droite: 'À droite',
 }
 
 /** Le libellé d'un type dans cette timeline : le sien s'il l'a renommé, sinon le libellé commun. */
@@ -187,13 +205,15 @@ export function normalizeTimeline(raw: unknown, { live = false } = {}): Timeline
     })
     const jalons = list(p.jalons, [...pp, 'jalons']).map((jv, ji): Jalon => {
       const jp = [...pp, item('jalons', ji)]
-      const j = obj(jv, jp, ['date', 'type', 'titre', 'detail', 'afficherDate'])
+      const j = obj(jv, jp, ['date', 'type', 'titre', 'detail', 'afficherDate', 'cote', 'alignement'])
       return clean({
         date: date(j.date, [...jp, 'date']),
         type: oneOf(j.type, TYPES, 'atelier', [...jp, 'type']),
         titre: text(j.titre, [...jp, 'titre']),
         detail: text(j.detail, [...jp, 'detail']),
         afficherDate: bool(j.afficherDate, [...jp, 'afficherDate']),
+        cote: j.cote === undefined ? undefined : oneOf(j.cote, COTES, 'bas', [...jp, 'cote']),
+        alignement: j.alignement === undefined ? undefined : oneOf(j.alignement, ALIGNEMENTS, 'centre', [...jp, 'alignement']),
       })
     })
     const projet = clean({ code: text(p.code, [...pp, 'code']), nom: text(p.nom, [...pp, 'nom']) ?? 'Sans nom', phases, jalons })

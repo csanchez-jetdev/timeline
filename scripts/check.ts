@@ -20,15 +20,16 @@ import { sameRef } from '../app/utils/svg.ts'
 import { EXEMPLE, EXEMPLES } from '../app/utils/exemples.ts'
 import { NOUVEAUTES } from '../app/utils/nouveautes.ts'
 import pkg from '../package.json' with { type: 'json' }
-import { bounds, COULEURS, fromDay, isDate, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay, TYPES } from '../app/utils/timeline.ts'
+import { ALIGNEMENTS, bounds, COTES, COULEURS, fromDay, isDate, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay, TYPES } from '../app/utils/timeline.ts'
 
 const clone = <T>(v: T): T => structuredClone(v)
 const TODAY = '2026-11-25'
 // Toutes les options à la fois : fond sombre, titre dans l'image, dates masquées, repère du jour.
 const complet: Timeline = { ...clone(EXEMPLE), sousTitre: 'Comité du 25/11', fond: '#1f2d5c', affichage: { aujourdhui: true, titre: true, dates: false, weekends: false, annees: true }, libelles: { gouvernance: 'COPIL', sprint_review: 'Sprint review' }, marques: { atelier: { forme: 'triangle' }, gouvernance: { couleur: 'bleu', forme: 'etoile' }, livraison: { forme: 'carre' }, retour: { couleur: 'violet' } } }
-// Un jalon affiche sa date malgré la règle, un autre porte la même valeur qu'elle.
+// Un jalon affiche sa date malgré la règle, un autre porte la même valeur qu'elle ; un troisième place son libellé.
 Object.assign(complet.projets[0]!.jalons[0]!, { afficherDate: true })
 Object.assign(complet.projets[0]!.jalons[1]!, { afficherDate: false })
+Object.assign(complet.projets[0]!.jalons[3]!, { cote: 'haut', alignement: 'droite' })
 const rejects = (raw: unknown, expected: string) =>
   assert.throws(() => normalizeTimeline(raw), (e: unknown) => e instanceof TimelineError && e.message === expected, expected)
 
@@ -41,7 +42,9 @@ for (const e of EXEMPLES) assert.deepEqual(normalizeTimeline(clone(e.timeline)),
   t.projets[2].jalons[1].date = '2027-12-01'
   rejects(t, 'projets[2] (Migration des données) : le 01/12/2027 sort de la période, à élargir')
   t.projets[2].jalons[1] = { date: '2026-12-07', titel: 'faute' }
-  rejects(t, 'projets[2] (Migration des données) > jalons[1] > titel : champ inconnu (attendus : date, type, titre, detail, afficherDate)')
+  rejects(t, 'projets[2] (Migration des données) > jalons[1] > titel : champ inconnu (attendus : date, type, titre, detail, afficherDate, cote, alignement)')
+  t.projets[2].jalons[1] = { date: '2026-12-07', cote: 'gauche' }
+  rejects(t, 'projets[2] (Migration des données) > jalons[1] > cote : valeur inconnue (attendues : haut, bas)')
   rejects({ projets: [{ nom: 'A', phases: [{ nom: 'X', debut: '2026-01-01', couleur: 'rouge' }] }] },
     'projets[0] (A) > phases[0] > couleur : valeur inconnue (attendues : bleu, orange, vert, violet, gris, vert_clair)')
 }
@@ -219,6 +222,31 @@ for (const dates of [true, false]) {
   t.projets[0]!.jalons[0]!.afficherDate = !dates
   assert.equal(ecrites() - avant, dates ? -1 : 1)
   assert.deepEqual(survol(), tips)
+}
+// Le libellé d'un jalon placé à la main : chaque combinaison prend son côté et son ancre, sur le trait
+// du jalon ; une clé retirée (undefined, comme le panneau) rend le placement d'origine.
+{
+  const libelle = (t: Timeline) => {
+    const l = layout(t, { measure })
+    const p = l.scene.find(q => q.t === 'text' && q.tip && sameRef(q.ref, { projet: 0, kind: 'jalon', index: 2 }))
+    assert.ok(p?.t === 'text', 'libellé de « Connexion unifiée » absent')
+    return { l, p }
+  }
+  const origine = libelle(EXEMPLE).p
+  for (const cote of COTES) for (const alignement of ALIGNEMENTS) {
+    const t = clone(EXEMPLE)
+    Object.assign(t.projets[0]!.jalons[2]!, { cote, alignement })
+    const { l, p } = libelle(t)
+    const where = `libellé ${cote} ${alignement}`
+    assert.equal(p.anchor, { gauche: 'end', centre: 'middle', droite: 'start' }[alignement], `${where} : ancre`)
+    assert.equal(p.x, l.x(t.projets[0]!.jalons[2]!.date), `${where} : texte décalé de son trait`)
+    const row = l.rows[0]!
+    assert.ok(cote === 'haut' ? p.lines.at(-1)!.y + 3.5 <= row.bandTop : p.lines[0]!.y - 12.5 >= row.bandBottom, `${where} : côté`)
+    assert.deepEqual(l.warnings, [], `${where} : avertissements`)
+  }
+  const t = clone(EXEMPLE)
+  Object.assign(t.projets[0]!.jalons[2]!, { cote: undefined, alignement: undefined })
+  assert.deepEqual(libelle(t).p, origine)
 }
 // Les phases en parallèle : celles qui se chevauchent s'empilent sous la première piste, un relais le
 // jour même reste sur sa piste, les jalons gardent l'axe de la première piste.
@@ -409,13 +437,14 @@ console.log('mise en page : ok')
     b.doc.projets[2]!.nom = 'Dernier'
     exchange(a, b)
     assert.deepEqual(b.doc.projets.map(p => p.nom), [p1, p0, 'Dernier'])
-    // L'exception d'un jalon passe à l'autre, et son retrait aussi.
-    a.doc.projets[0]!.jalons[0]!.afficherDate = false
+    // L'exception d'un jalon et le côté de son libellé passent à l'autre, et leur retrait aussi.
+    Object.assign(a.doc.projets[0]!.jalons[0]!, { afficherDate: false, cote: 'haut' })
     exchange(a, b)
     assert.equal(b.doc.projets[0]!.jalons[0]!.afficherDate, false)
-    b.doc.projets[0]!.jalons[0]!.afficherDate = undefined
+    assert.equal(b.doc.projets[0]!.jalons[0]!.cote, 'haut')
+    Object.assign(b.doc.projets[0]!.jalons[0]!, { afficherDate: undefined, cote: undefined })
     exchange(a, b)
-    assert.ok(!('afficherDate' in a.doc.projets[0]!.jalons[0]!))
+    assert.ok(!('afficherDate' in a.doc.projets[0]!.jalons[0]!) && !('cote' in a.doc.projets[0]!.jalons[0]!))
     // Rien de changé, rien d'envoyé.
     let updates = 0
     a.ydoc.on('update', () => updates++)

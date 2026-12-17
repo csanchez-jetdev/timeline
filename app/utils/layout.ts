@@ -7,7 +7,7 @@
  * d'autre de la bande sans se chevaucher.
  */
 import { contrast, markStyle, onBackground, type Palette, STYLE_DEFS } from './styles.ts'
-import { AFFICHAGE, bounds, type Couleur, ddmm, endOfMonth, type Forme, fromDay, type Jalon, type Periode, type Projet, type Style, type Timeline, toDay, type TypeJalon, typeLabel, TYPES } from './timeline.ts'
+import { AFFICHAGE, type Alignement, bounds, type Cote, type Couleur, ddmm, endOfMonth, type Forme, fromDay, type Jalon, type Periode, type Projet, type Style, type Timeline, toDay, type TypeJalon, typeLabel, TYPES } from './timeline.ts'
 
 export type Measure = (text: string, weight: number, size: number, family: string) => number
 
@@ -64,11 +64,17 @@ const MONTH_SHORT = ['JANV.', 'FÉVR.', 'MARS', 'AVR.', 'MAI', 'JUIN', 'JUIL.', 
 type Side = 'below' | 'above'
 type Anchor = 'middle' | 'start' | 'end'
 const LANES: [Side, number][] = [['below', 0], ['above', 0], ['below', 1], ['above', 1], ['below', 2], ['above', 2]]
+// Le placement choisi pour un libellé de jalon : « à gauche » de son trait, le texte finit sur lui.
+const SIDE_OF: Record<Cote, Side> = { haut: 'above', bas: 'below' }
+const ANCHOR_OF: Record<Alignement, Anchor> = { gauche: 'end', centre: 'middle', droite: 'start' }
 
 interface Box { left: number, right: number, anchor: Anchor }
 interface Spot extends Box { side: Side, lane: number, fallback?: boolean }
-/** Les libellés à placer autour de la bande : ceux des jalons, et les noms de phase qui ne tiennent pas dans leur flèche (`phase`). */
-interface Group { jalons: (Jalon & { index: number })[], lx: number, lines: { t: string, w: number, s: number }[], tip: string, phase?: { index: number, sides: Side[] } }
+/**
+ * Les libellés à placer autour de la bande : ceux des jalons, et les noms de phase qui ne tiennent pas dans leur flèche (`phase`).
+ * `side`, `anchor` : le placement imposé par un jalon du groupe ; absents, la mise en page choisit.
+ */
+interface Group { jalons: (Jalon & { index: number })[], lx: number, lines: { t: string, w: number, s: number }[], tip: string, phase?: { index: number, sides: Side[] }, side?: Side, anchor?: Anchor }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const time = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))
@@ -199,22 +205,29 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
       if (last && time(j.date) - time(last.jalons.at(-1)!.date) <= MERGE_DAYS * DAY_MS) last.jalons.push(j)
       else groups.push({ jalons: [j] })
     }
-    return groups.map(g => ({
-      jalons: g.jalons,
-      lx: g.jalons.reduce((sum, j) => sum + x(j.date), 0) / g.jalons.length,
-      lines: g.jalons.flatMap(j => [
-        ...(j.titre ? wrap(j.titre, TITLE_MAX).map(t => ({ t, w: 700, s: FONT })) : []),
-        ...(j.afficherDate ?? show.dates ? [{ t: (PREFIX[j.type] ?? '') + ddmm(j.date), w: 400, s: META }] : []),
-      ]),
-      tip: g.jalons.map(j => [(PREFIX[j.type] ?? '') + ddmm(j.date), j.titre, j.detail].filter(Boolean).join(' : ')).join('\n'),
-    }))
+    return groups.map((g) => {
+      // Dans un groupe fusionné, le premier jalon qui porte un choix l'impose au libellé commun.
+      const cote = g.jalons.find(j => j.cote)?.cote, alignement = g.jalons.find(j => j.alignement)?.alignement
+      return {
+        jalons: g.jalons,
+        lx: g.jalons.reduce((sum, j) => sum + x(j.date), 0) / g.jalons.length,
+        lines: g.jalons.flatMap(j => [
+          ...(j.titre ? wrap(j.titre, TITLE_MAX).map(t => ({ t, w: 700, s: FONT })) : []),
+          ...(j.afficherDate ?? show.dates ? [{ t: (PREFIX[j.type] ?? '') + ddmm(j.date), w: 400, s: META }] : []),
+        ]),
+        tip: g.jalons.map(j => [(PREFIX[j.type] ?? '') + ddmm(j.date), j.titre, j.detail].filter(Boolean).join(' : ')).join('\n'),
+        side: cote && SIDE_OF[cote],
+        anchor: alignement && ANCHOR_OF[alignement],
+      }
+    })
   }
 
   // Couloirs gloutons de part et d'autre de la bande, le plus proche d'abord ; dans un couloir le
   // libellé se centre sur son jalon, sinon pend à sa droite, sinon à sa gauche. Un trait ne traverse
   // pas un libellé d'un couloir plus proche, un libellé ne couvre pas le trait d'un couloir plus loin.
   // Un nom de phase commence au début de sa phase, sans trait, du côté de sa piste ; sans place, il
-  // ouvre un couloir.
+  // ouvre un couloir. Un libellé de jalon au côté ou à l'alignement choisi n'essaie que celui-là ; sans
+  // place, il ouvre un couloir de son côté, signalé comme un repli.
   function tryPlace(groups: Group[], aboveFirst: (i: number) => boolean, anchors: Anchor[]) {
     const lanes: Record<Side, Box[][]> = { below: [], above: [] }
     const stems: Record<Side, { x: number, lane: number }[]> = { below: [], above: [] }
@@ -229,9 +242,9 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
         return { left, right, anchor }
       }
       const byAnchor = { middle: fit(g.lx - w / 2, 'middle'), start: fit(g.lx - 4, 'start'), end: fit(g.lx + 4 - w, 'end') }
-      const positions = g.phase ? [byAnchor.start] : anchors.map(a => byAnchor[a])
+      const positions = g.phase ? [byAnchor.start] : g.anchor ? [byAnchor[g.anchor]] : anchors.map(a => byAnchor[a])
       const order = (aboveFirst(i) ? LANES.map(([side, k]): [Side, number] => [side === 'above' ? 'below' : 'above', k]) : LANES)
-        .filter(([side]) => !g.phase || g.phase.sides.includes(side))
+        .filter(([side]) => (!g.phase || g.phase.sides.includes(side)) && (!g.side || side === g.side))
       let spot: Spot | null = null
       place: for (const [side, k] of order) {
         const sideLanes = lanes[side]
@@ -253,8 +266,9 @@ export function layout(t: Timeline, opts: { measure: Measure, width?: number, st
       }
       if (!spot) {
         fallbacks++
-        spot = { ...positions[0]!, side: 'below', lane: lanes.below.length, fallback: true }
-        lanes.below.push([positions[0]!])
+        const side = g.side ?? 'below'
+        spot = { ...positions[0]!, side, lane: lanes[side].length, fallback: true }
+        lanes[side].push([positions[0]!])
       }
       placed.push(spot)
     })

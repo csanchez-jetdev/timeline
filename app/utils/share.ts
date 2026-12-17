@@ -2,7 +2,8 @@
  * Le lien de partage : `#t1=<payload>`. Forme compacte, puis deflate-raw natif
  * (CompressionStream), puis base64url.
  *
- * FIGÉ sous `t1` : les clés ci-dessous et l'ordre de TYPES, COULEURS, STYLES, FORMES.
+ * FIGÉ sous `t1` : les clés ci-dessous et l'ordre de TYPES, COULEURS, STYLES, FORMES,
+ * COTES, ALIGNEMENTS.
  * Changer la forme, c'est ouvrir `t2` et garder ce décodeur.
  *
  *   { r: date de référence, t: titre, u?: sous-titre, s?: style, c?: fond,
@@ -11,7 +12,8 @@
  *     m?: { <indice du type>: { c?: couleur, f?: forme } }, p?: fin de période,
  *     l: [{ k?: code, n: nom,
  *           f?: [{ n: nom, d: début, e?: fin, c: couleur }],
- *           j?: [{ d: date, y: type, t?: titre, x?: détail, v?: date affichée }] }] }
+ *           j?: [{ d: date, y: type, t?: titre, x?: détail, v?: date affichée,
+ *                  h?: côté du libellé, a?: alignement du libellé }] }] }
  *
  * Dates en jours depuis `r` (début de la période), énumérations en indices.
  * `p` présent seulement si la timeline fixe sa période. Une clé facultative
@@ -20,7 +22,7 @@
  * Le lien écrit par une IA : `#json=<payload>`, le JSON du fichier tel quel, puis
  * deflate-raw et base64url. Une commande d'une ligne le produit, sans forme compacte.
  */
-import { bounds, COULEURS, FORMES, fromDay, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay, type TypeJalon, TYPES } from './timeline.ts'
+import { ALIGNEMENTS, bounds, COTES, COULEURS, FORMES, fromDay, normalizeTimeline, STYLES, type Timeline, TimelineError, toDay, type TypeJalon, TYPES } from './timeline.ts'
 
 export const HASH_PREFIX = '#t1='
 export const JSON_PREFIX = '#json='
@@ -46,7 +48,7 @@ function pack(t: Timeline) {
       k: p.code,
       n: p.nom,
       f: p.phases.map(f => drop({ n: f.nom, d: day(f.debut), e: f.fin && day(f.fin), c: COULEURS.indexOf(f.couleur) })),
-      j: p.jalons.map(j => drop({ d: day(j.date), y: TYPES.indexOf(j.type), t: j.titre, x: j.detail, v: j.afficherDate })),
+      j: p.jalons.map(j => drop({ d: day(j.date), y: TYPES.indexOf(j.type), t: j.titre, x: j.detail, v: j.afficherDate, h: j.cote && COTES.indexOf(j.cote), a: j.alignement && ALIGNEMENTS.indexOf(j.alignement) })),
     })),
   })
 }
@@ -68,7 +70,7 @@ function unpack(c: any): Timeline {
       code: p.k,
       nom: p.n,
       phases: (p.f ?? []).map((f: any) => ({ nom: f.n, debut: date(f.d), fin: f.e === undefined ? undefined : date(f.e), couleur: at(COULEURS, f.c) })),
-      jalons: (p.j ?? []).map((j: any) => ({ date: date(j.d), type: at(TYPES, j.y), titre: j.t, detail: j.x, afficherDate: j.v })),
+      jalons: (p.j ?? []).map((j: any) => ({ date: date(j.d), type: at(TYPES, j.y), titre: j.t, detail: j.x, afficherDate: j.v, cote: at(COTES, j.h), alignement: at(ALIGNEMENTS, j.a) })),
     })),
   })
 }

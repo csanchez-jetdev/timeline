@@ -5,7 +5,7 @@ import { dayScale, markPrim } from '~/utils/layout'
 import { markStyle, STYLE_DEFS, THUMB_FRAME } from '~/utils/styles'
 import { prim } from '~/utils/svg'
 import { track } from '~/utils/track'
-import { AFFICHAGE, type Affichage, bounds, COULEUR_LABELS, COULEURS, ddmmyyyy, type Forme, FORME_LABELS, FORMES, fromDay, isDate, type Jalon, type Marque, type Phase, type Projet, type Style, toDay, TYPE_LABELS, type TypeJalon, typeLabel, TYPES } from '~/utils/timeline'
+import { AFFICHAGE, type Affichage, type Alignement, ALIGNEMENT_LABELS, ALIGNEMENTS, bounds, type Cote, COTE_LABELS, COTES, COULEUR_LABELS, COULEURS, ddmmyyyy, type Forme, FORME_LABELS, FORMES, fromDay, isDate, type Jalon, type Marque, type Phase, type Projet, type Style, toDay, TYPE_LABELS, type TypeJalon, typeLabel, TYPES } from '~/utils/timeline'
 
 /* Les champs de l'élément sélectionné, ou de la timeline quand rien ne l'est. */
 const emit = defineEmits<{ close: [] }>()
@@ -68,6 +68,8 @@ function setShow(key: keyof Affichage, value: boolean) {
 // La date d'un jalon suit la règle de la timeline, sauf exception. La case remise à la valeur de la règle retire l'exception.
 const dateShown = computed(() => jalon.value?.afficherDate ?? show.value.dates)
 const setDateShown = (v?: boolean) => tl.change(() => { jalon.value!.afficherDate = v === show.value.dates ? undefined : v })
+// Côté et alignement du libellé : « Automatique » (valeur vide) retire la clé, la mise en page choisit.
+const setPlace = (patch: { cote?: Cote, alignement?: Alignement }) => tl.change(() => { Object.assign(jalon.value!, patch) })
 
 // Fonds testés d'abord ; une couleur libre peut avaler une couleur de phase.
 const FONDS = [
@@ -182,6 +184,24 @@ function icon(k: TypeJalon, forme: Forme = looks.value[k].forme) {
           <p id="regle-date" class="hint">{{ jalon.afficherDate === undefined ? `Règle de la timeline : dates ${show.dates ? 'affichées' : 'masquées'}.` : 'Propre à ce jalon.' }}</p>
           <button v-if="jalon.afficherDate !== undefined" class="btn btn-quiet -ml-2 h-7 self-start px-2 text-xs" type="button" @click="setDateShown()">Revenir à la règle</button>
         </div>
+        <!-- Sans titre ni date affichée, le jalon n'a pas de libellé à placer. -->
+        <fieldset v-if="jalon.titre || dateShown" class="field">
+          <legend class="mb-1.5">Libellé <span class="hint">Ou glissez le libellé sur la timeline.</span></legend>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="field">Côté
+              <select name="cote" :value="jalon.cote ?? ''" @change="setPlace({ cote: (value($event) || undefined) as Cote | undefined })">
+                <option value="">Automatique</option>
+                <option v-for="c in COTES" :key="c" :value="c">{{ COTE_LABELS[c] }}</option>
+              </select>
+            </label>
+            <label class="field">Alignement
+              <select name="alignement" :value="jalon.alignement ?? ''" @change="setPlace({ alignement: (value($event) || undefined) as Alignement | undefined })">
+                <option value="">Automatique</option>
+                <option v-for="a in ALIGNEMENTS" :key="a" :value="a">{{ ALIGNEMENT_LABELS[a] }}</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
         <label class="field">Détail <span class="hint">Visible au survol et dans les notes du PowerPoint.</span>
           <textarea rows="3" name="detail" :value="jalon.detail ?? ''" @focus="tl.beginTyping" @input="tl.typed(() => { jalon!.detail = value($event) || undefined })" />
         </label>
