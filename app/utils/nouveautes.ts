@@ -16,6 +16,16 @@ export interface Version {
 
 export const NOUVEAUTES: Version[] = [
   {
+    version: '0.9.0',
+    date: '2026-12-17',
+    nouveau: [
+      'Placez aussi le nom d\'une phase : glissez-le dans sa flèche, au-dessus ou en dessous de la bande, à gauche, au centre ou à droite de la phase, puis décalez-le au jour près. Au-dessus ou en dessous, il reste contre sa flèche dès que la place est libre. Les propriétés de la phase offrent les mêmes choix, et Automatique le remet dans sa flèche s\'il y tient.',
+    ],
+    ameliore: [
+      'Pour déplacer une phase, glissez sa flèche : glisser son nom le place désormais.',
+    ],
+  },
+  {
     version: '0.8.0',
     date: '2026-12-17',
     nouveau: [
