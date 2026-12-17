@@ -48,7 +48,8 @@ const close = (id: string) => document.getElementById(id)?.hidePopover()
         <dt class="font-medium">Double-clic</dt><dd class="text-muted">sur un élément&nbsp;: le renommer</dd>
         <dt class="font-medium">Double-clic</dt><dd class="text-muted">ailleurs sur une ligne : un jalon à cette date</dd>
         <dt class="font-medium">Glisser</dt><dd class="text-muted">sur une ligne vide : une phase</dd>
-        <dt class="font-medium">Glisser</dt><dd class="text-muted">un jalon, une phase ou ses bords : changer les dates</dd>
+        <dt class="font-medium">Glisser</dt><dd class="text-muted">le symbole d'un jalon, une phase ou ses bords : changer les dates</dd>
+        <dt class="font-medium">Glisser</dt><dd class="text-muted">le libellé d'un jalon : le placer</dd>
         <dt class="font-medium">Glisser le fond</dt><dd class="text-muted">ou Espace + glisser : déplacer la vue</dd>
         <dt class="font-medium">Molette</dt><dd class="text-muted">ou deux doigts : faire défiler</dd>
         <dt class="font-medium">{{ MOD }} + molette</dt><dd class="text-muted">ou pincer : zoomer</dd>

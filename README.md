@@ -29,7 +29,7 @@ Sans compte, sans installation, et sans serveur qui voie vos données.
 
 ## Ce que fait l'outil
 
-- **Édition sur le rendu.** Un double-clic sur la ligne d'un projet pose un jalon à cette date. Un glisser sur une ligne vide dessine une phase. On tire un jalon, une phase ou ses bords pour changer les dates.
+- **Édition sur le rendu.** Un double-clic sur la ligne d'un projet pose un jalon à cette date. Un glisser sur une ligne vide dessine une phase. On tire le symbole d'un jalon, une phase ou ses bords pour changer les dates, et le texte d'un jalon pour placer son libellé : il saute à la plus proche de six places, au-dessus ou en dessous de la bande.
 - **Des libellés qui ne se chevauchent pas.** Les titres des jalons se rangent d'eux-mêmes en couloirs, au-dessus et au-dessous de la bande.
 - **Des phases en parallèle.** Deux phases qui se chevauchent s'affichent l'une sous l'autre, dans la ligne du même projet.
 - **Trois exports.** Une image PNG en haute définition, un PowerPoint aux formes natives modifiables (le détail des jalons part dans les notes de la slide), et le même fichier à importer dans Google Slides.

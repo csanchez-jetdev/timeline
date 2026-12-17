@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { Plus } from '@lucide/vue'
 import { ZOOM } from '~/composables/useTimeline'
-import { layout, type ItemRef as Sel } from '~/utils/layout'
-import { svgInner } from '~/utils/svg'
+import { layout, type Layout, type ItemRef as Sel } from '~/utils/layout'
+import { sameRef, svgInner } from '~/utils/svg'
 import type { MenuTarget } from '~/components/ContextMenu.vue'
 import { track } from '~/utils/track'
-import { ddmmyyyy, fromDay, toDay } from '~/utils/timeline'
+import { type Alignement, ALIGNEMENT_LABELS, ALIGNEMENTS, type Cote, COTE_LABELS, COTES, ddmmyyyy, fromDay, type Timeline, toDay } from '~/utils/timeline'
 
 /*
  * La timeline est une page posée sur un fond, à sa taille d'export (1 600 px) :
  * ce qu'on modifie est ce qu'on exporte. Le zoom l'agrandit en entier, texte
  * compris ; molette, deux doigts, glisser le fond ou Espace + glisser la déplacent.
- * Sur la page : clic pour sélectionner, glisser un jalon ou une phase pour changer
- * ses dates, glisser sur une ligne vide pour dessiner une phase, double-clic sur un
+ * Sur la page : clic pour sélectionner, glisser le symbole d'un jalon ou une phase
+ * pour changer ses dates, le texte d'un jalon pour placer son libellé (six places
+ * aimantées), glisser sur une ligne vide pour dessiner une phase, double-clic sur un
  * élément pour le renommer, ailleurs sur une ligne pour poser un jalon. Sous le
  * dernier projet, une ligne « Ajouter un projet » qui n'existe que dans l'éditeur.
  */
@@ -31,9 +32,10 @@ const view = ref({ w: 0, h: 0 })
 // Une demi-fenêtre de fond autour de la page : on la pousse jusqu'au milieu de l'écran, pas au-delà.
 const pad = computed(() => ({ x: Math.round(view.value.w / 2), y: Math.round(view.value.h / 2) }))
 
+const draw = (t: Timeline) => layout(t, { measure: tl.measure, period: tl.period(), today: tl.today, addRow: true })
 const l = computed(() => {
   void tl.fontsTick.value
-  return layout(doc.value, { measure: tl.measure, period: tl.period(), today: tl.today, addRow: true })
+  return draw(doc.value)
 })
 const html = computed(() => svgInner(l.value, { interactive: true, selected: selection.value }))
 
@@ -202,8 +204,11 @@ onBeforeUnmount(() => {
 
 // --- Modifier sur la page ---
 
+/** Une place possible du libellé d'un jalon, et le centre qu'il y prend. */
+interface LabelSpot { cote: Cote, alignement: Alignement, at: [number, number] }
 type Drag =
   | { kind: 'jalon', projet: number, index: number, x0: number, moved: boolean }
+  | { kind: 'libelle', projet: number, index: number, x0: number, y0: number, moved: boolean, from?: [number, number], spots?: LabelSpot[] }
   | { kind: 'phase', projet: number, index: number, mode: 'move' | 'start' | 'end', x0: number, debut0: number, fin0?: number, moved: boolean }
   | { kind: 'create', projet: number, x0: number, moved: boolean }
 let drag: Drag | null = null
@@ -239,10 +244,12 @@ const inAxis = (x: number) => x >= l.value.x0 && x <= l.value.x1
 // Environ 7 px d'écran pour attraper le bord d'une phase, quel que soit le zoom.
 const edge = () => Math.min(10, 7 / zoom.value)
 
+const onText = (target: EventTarget | null) => !!(target as Element | null)?.closest('text')
+
 /** Sur son nom, une phase se déplace : posé hors de la flèche, il commence à son bord. */
 function phaseMode(ref: Sel, x: number, target: EventTarget | null): 'move' | 'start' | 'end' {
   const ph = doc.value.projets[ref.projet]!.phases[ref.index]!
-  if ((target as Element | null)?.closest('text')) return 'move'
+  if (onText(target)) return 'move'
   if (Math.abs(x - l.value.x(ph.debut, 0)) < edge()) return 'start'
   if (ph.fin && Math.abs(x - l.value.x(ph.fin, 1)) < edge()) return 'end'
   return 'move'
@@ -259,7 +266,10 @@ function down(e: PointerEvent) {
   pressStart(e, targetAt(e))
   const p = point(e)
   if (ref) selection.value = ref
-  if (ref?.kind === 'jalon') {
+  if (ref?.kind === 'jalon' && onText(e.target)) {
+    drag = { kind: 'libelle', projet: ref.projet, index: ref.index, x0: p.x, y0: p.y, moved: false }
+  }
+  else if (ref?.kind === 'jalon') {
     drag = { kind: 'jalon', projet: ref.projet, index: ref.index, x0: p.x, moved: false }
   }
   else if (ref?.kind === 'phase') {
@@ -281,7 +291,7 @@ function hover(e: PointerEvent) {
   const ref = refOf(e.target)
   const p = point(e)
   cursor.value = ref?.kind === 'jalon'
-    ? 'grab'
+    ? (onText(e.target) ? 'move' : 'grab')
     : ref?.kind === 'phase'
       ? (phaseMode(ref, p.x, e.target) === 'move' ? 'move' : 'ew-resize')
       : rowAt(p.y) < 0 ? 'default' : inAxis(p.x) && ref?.kind !== 'projet' ? 'crosshair' : 'pointer'
@@ -293,14 +303,19 @@ function move(e: PointerEvent) {
   if (!drag) return hover(e)
   const p = point(e)
   if (!drag.moved) {
-    if (Math.abs(p.x - drag.x0) < 4 / zoom.value) return
+    if ((drag.kind === 'libelle' ? Math.hypot(p.x - drag.x0, p.y - drag.y0) : Math.abs(p.x - drag.x0)) < 4 / zoom.value) return
     drag.moved = true
     tl.snapshot()
     if (drag.kind === 'create') {
       const d = tl.clampDate(l.value.dateAt(drag.x0))
       tl.pushPhase(drag.projet, d, tl.dayAfter(d))
     }
+    if (drag.kind === 'libelle') {
+      drag.from = labelCenter(l.value, drag)
+      drag.spots = labelSpots(drag)
+    }
   }
+  if (drag.kind === 'libelle') return placeLabel(drag, p, e)
   const date = tl.clampDate(l.value.dateAt(p.x))
   const projet = doc.value.projets[drag.projet]!
   let label = ddmmyyyy(date)
@@ -346,12 +361,45 @@ function up(e: PointerEvent) {
   if (drag?.moved) {
     if (drag.kind === 'create') track('phase_ajoutee', { depuis: 'glisser' })
     else if (drag.kind === 'jalon') track('jalon_deplace')
+    else if (drag.kind === 'libelle') {
+      const j = doc.value.projets[drag.projet]!.jalons[drag.index]!
+      if (j.cote && j.alignement) track('libelle_place', { cote: j.cote, alignement: j.alignement })
+    }
     else track('phase_glissee', { geste: drag.mode })
   }
   drag = null
   tip.value = null
   frozenPeriod.value = null
   if (svg.value?.hasPointerCapture(e.pointerId)) svg.value.releasePointerCapture(e.pointerId)
+}
+
+// --- Le libellé d'un jalon, aimanté ---
+
+/** Le centre du libellé d'un jalon dans une mise en page, en coordonnées de la page. */
+function labelCenter(lay: Layout, ref: { projet: number, index: number }): [number, number] | undefined {
+  const p = lay.scene.find(q => q.t === 'text' && q.tip && sameRef(q.ref, { kind: 'jalon', projet: ref.projet, index: ref.index }))
+  if (p?.t !== 'text') return
+  const w = Math.max(...p.lines.map(line => tl.measure(line.text, line.weight, line.size, p.family)))
+  const cx = p.anchor === 'middle' ? p.x : p.anchor === 'start' ? p.x + w / 2 : p.x - w / 2
+  return [cx, (p.lines[0]!.y + p.lines.at(-1)!.y) / 2]
+}
+/** Les six places du libellé : une mise en page par place, une fois par geste. */
+function labelSpots(ref: { projet: number, index: number }): LabelSpot[] {
+  const t = doc.value
+  return COTES.flatMap(cote => ALIGNEMENTS.flatMap((alignement) => {
+    const placed = { ...t, projets: t.projets.map((p, i) => (i !== ref.projet ? p : { ...p, jalons: p.jalons.map((j, k) => (k === ref.index ? { ...j, cote, alignement } : j)) })) }
+    const at = labelCenter(draw(placed), ref)
+    return at ? [{ cote, alignement, at }] : []
+  }))
+}
+/** Le libellé saute à la place la plus proche de son centre déplacé avec le pointeur. */
+function placeLabel(d: Extract<Drag, { kind: 'libelle' }>, p: DOMPoint, e: PointerEvent) {
+  if (!d.from || !d.spots?.length) return
+  const [tx, ty] = [d.from[0] + p.x - d.x0, d.from[1] + p.y - d.y0]
+  const best = d.spots.reduce((a, b) => (Math.hypot(b.at[0] - tx, b.at[1] - ty) < Math.hypot(a.at[0] - tx, a.at[1] - ty) ? b : a))
+  const j = doc.value.projets[d.projet]!.jalons[d.index]!
+  if (j.cote !== best.cote || j.alignement !== best.alignement) Object.assign(j, { cote: best.cote, alignement: best.alignement })
+  tip.value = { x: e.clientX + 14, y: e.clientY + 16, text: `${COTE_LABELS[best.cote]}, ${ALIGNEMENT_LABELS[best.alignement].toLowerCase()}` }
 }
 
 /**
